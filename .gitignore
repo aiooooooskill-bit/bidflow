@@ -11,3 +11,10 @@ test/
 /.pylibs/
 /pypkg3/
 node_modules/
+# 本地/过时内容，不上传（含真实个人信息或已废弃）
+/plugin/design/
+/plugin/spike/
+/plugin/preview/ref/
+/plugin/preview/vendor/
+/.claude/
+/.dsh/

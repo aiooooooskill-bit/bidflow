@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import fcntl
 import json
 import re
 import shutil
@@ -12,6 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from . import docx_parse
+from .locks import locked
 from .project import DATA_ROOT
 
 LIBRARY = Path(os.environ.get('BIDFLOW_LIBRARY') or DATA_ROOT / 'library').resolve()
@@ -108,14 +108,9 @@ def library_lock(*, read_only=False):
     if _LOCK_HELD.get():
         yield
         return
-    path = library_path('_写入.lock')
-    if read_only and not path.is_file():
-        yield
-        return
     if not read_only:
         LIBRARY.mkdir(parents=True, exist_ok=True)
-    with path.open('r' if read_only else 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+    with locked(library_path('_写入.lock'), read_only):
         token = _LOCK_HELD.set(True)
         try:
             yield

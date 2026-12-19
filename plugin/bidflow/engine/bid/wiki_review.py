@@ -1,7 +1,5 @@
 """知识库浏览、待审提交与合入。"""
-import fcntl
 import hashlib
-import os
 import re
 from contextlib import contextmanager
 from datetime import date
@@ -9,7 +7,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from uuid import uuid4
 
-from . import wiki
+from . import locks, wiki
 from .flow import STEPS
 from .library import atomic_file, json_file, write_json
 from .project import PACKAGE_ROOT
@@ -29,15 +27,12 @@ TITLES.update({'library': '资料识别', 'write-template': '模板填写', 'wri
 
 @contextmanager
 def locked(*, read_only=False):
-    # 锁住目录本身，读取时无需在库中建锁文件。
-    fd = os.open(wiki.WIKI, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+    with locks.locked(wiki.WIKI / '.lock', read_only):
         wiki.pages.cache_clear()
-        yield
-    finally:
-        wiki.pages.cache_clear()
-        os.close(fd)
+        try:
+            yield
+        finally:
+            wiki.pages.cache_clear()
 
 
 def component(value):
@@ -203,18 +198,24 @@ def step_options():
     return [{'id': s, 'title': TITLES[s], 'route': STEP_INFO[s][0], 'gate': STEP_INFO[s][1]} for s in wiki.STEPS]
 
 
-def queue_defaults(pages):
-    # 按出厂正文去重。用户改写或驳回后，只有下一次出厂内容变化才再提出。
-    record = wiki.WIKI.parent / '.bidflow' / 'wiki-defaults.json'
-    previous = json_file(record, {})
-    current = {p['path']: p for p in pages}
-    fingerprints = {}
+def queue_defaults():
+    # 出厂页只读。没有更新时，知识页轮询无需申请写锁。
     defaults = PACKAGE_ROOT / 'defaults' / 'wiki'
-    for category in wiki.CATEGORIES:
-        for file in sorted((defaults / category).glob('*.md')):
-            page = wiki.read_page(file.relative_to(defaults), file.read_text('utf-8'))
+    pages = [wiki.read_page(file.relative_to(defaults), file.read_text('utf-8'))
+             for category in wiki.CATEGORIES for file in sorted((defaults / category).glob('*.md'))]
+    fingerprints = {page['path']: digest(page['body']) for page in pages}
+    record = wiki.WIKI.parent / '.bidflow' / 'wiki-defaults.json'
+    if json_file(record, {}) == fingerprints:
+        return
+
+    with locked():
+        # 等待写锁时另一个进程可能已提交同一批更新。
+        previous = json_file(record, {})
+        if previous == fingerprints:
+            return
+        current = {p['path']: p for p in wiki.pages()}
+        for page in pages:
             key, body = page['path'], page['body']
-            fingerprints[key] = digest(body)
             active = current.get(key)
             if previous.get(key) == fingerprints[key] or (active and active['body'] == body):
                 continue
@@ -227,14 +228,13 @@ def queue_defaults(pages):
             if not (wiki.pending_dir() / (name + '.md')).exists():
                 _propose(name, target, 'replace' if active else 'create', fields, page['steps'], body,
                          f'出厂知识页更新「{key}」', 'bidflow 出厂知识库')
-    if fingerprints != previous:
         write_json(record, fingerprints)
 
 
 def snapshot():
-    with locked():
+    queue_defaults()
+    with locked(read_only=True):
         pages = wiki.pages()
-        queue_defaults(pages)
         return {
             'categories': list(wiki.CATEGORIES), 'pages': [
                 {**p, 'category': p['path'].split('/')[0], 'hash': digest(page_path(p['path']).read_text('utf-8'))}

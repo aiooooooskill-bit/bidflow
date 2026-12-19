@@ -35,3 +35,13 @@
 
 - 本轮 Windows 仅处理项目名、路径长度和文件占用提示。未在 Windows 实机运行。引擎仍有 `fcntl` 与 `os.O_DIRECTORY` 依赖，Windows 运行前需处理文件锁。OCR 保持原样，Windows OCR 留给 P4-1a。
 - 在实际数据目录中，若旧知识库缺少必要的生效页，需先在知识库待审页核对并采纳对应新增页。现有用户内容不会被自动替换。
+
+## Claude 复核（2026-12-19）
+
+- Web 实例：3080 上运行的是 PID 43659，npx 缓存里的版本是 0.3.0-rc.4。测试 profile 已链接 bidflow-dsh。桌面 profile 未安装 bidflow。
+- 插件测试全量 60/60 通过。修复前“只有外部租题时等待两秒再检查”失败：测试夹具改用出厂 wiki 后，开局就同时有章节角色和重点提示两道可领的题，原测试只外部领走一道。现已改为外部领走全部可领的题，不是产品回归。
+- 引擎单元测试走 `uv run --project plugin/bidflow/engine --frozen`：test_engine 20/20、test_wiki_growth 11/11 通过。
+- 桌面端的 Host 进程继承了登录 shell 的 PATH（含 `~/.local/bin`），能找到 uv。
+- `npm pack`：129 个文件，4.9 MB，不含测试、运行数据和虚拟环境。
+- 未复核页面：实例重启后浏览器需要登录令牌，未输入。
+- 仍待处理：Windows 文件锁（`fcntl`、`O_DIRECTORY`，模块导入就会失败）；真实项目和资料库仍在仓库根目录，尚未迁到 `~/bidflow`。

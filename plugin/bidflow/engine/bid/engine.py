@@ -1,7 +1,6 @@
 """流程推进：出题、租题、核对答案与合并产出。"""
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import time
@@ -11,6 +10,7 @@ from copy import deepcopy
 from datetime import date
 
 from .flow import DEPENDENCIES, GATES, REVIEW_STEPS, STEPS
+from .locks import locked
 from .project import Project, REQUIRED_GATES
 from .steps import full_text
 
@@ -48,16 +48,8 @@ def _read_state(pr):
     return _new_state() if raw is None else raw
 
 
-@contextmanager
 def _project_lock(pr, *, read_only=False):
-    # 锁定独立文件，避免 state.json 原子替换时更换被锁定的文件。
-    path = pr.p('.state.lock')
-    if read_only and not path.is_file():
-        yield
-        return
-    with path.open('r' if read_only else 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
-        yield
+    return locked(pr.p('.state.lock'), read_only)
 
 
 @contextmanager
