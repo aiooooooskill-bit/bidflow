@@ -173,9 +173,24 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
     from .wiki import quote_headers
     extra_headers = quote_headers() if quote else ()
 
-    def blank_column(label):
+    def price_label(label):
         clean = re.sub(r'[（(].*?[）)]|[\s*]', '', label)
         return offer_column(label) or clean in extra_headers
+
+    def quote_cell(header, row, column, value):
+        if not quote or '\x00' in value or '【此处插入原件：' in value:
+            return value, False
+        if price_label(header) or (whole_field(value) and offer_column(value)):
+            return '', True
+        # 纵向报价表用左格标明字段。保留待填的大小写提示和备注中的税率格式。
+        if column == 1 and len(row) == 2 and price_label(row[0]):
+            labels = re.findall(r'[大小]写(?:[（(][^）)]*[）)])?\s*[:：]\s*[￥¥]?', value)
+            if labels:
+                return ' '.join(label.rstrip() for label in labels), True
+            if not re.search(r'数量|期限|有效期|天数', row[0]) and re.fullmatch(r'[￥¥\s\d_,.％%元万]*', value):
+                return '', True
+        value, rates = re.subn(r'(税率\s*(?:为\s*)?[:：])\s*[\d.＿_]*\s*([%％])', r'\1 \2', value)
+        return value, bool(rates)
 
     lines = md.strip().splitlines()
     # 仅识别独立的工作稿标记，保留模板中的普通说明、合法编号及表格分隔行。
@@ -256,13 +271,13 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
                         cell = t.cell(ri, ci)
                         cell.text = ''
                         value = r[ci] if ci < len(r) else ''
-                        if ri and quote and '\x00' not in value and '【此处插入原件：' not in value and (
-                                   ci < len(rows[0]) and blank_column(rows[0][ci])
-                                   or whole_field(value) and offer_column(value)):
-                            doc.add_comment(cell.paragraphs[0].add_run(), '请投标人在 Word 中填写此处报价、税率或金额。',
+                        header = rows[0][ci] if ci < len(rows[0]) else ''
+                        value, annotate = quote_cell(header, r, ci, value) if ri else (value, False)
+                        par = cell.paragraphs[0]
+                        _inline(par, value, pictures, stamp, max(1, 15 / n - .45))
+                        if annotate:
+                            doc.add_comment(par.runs or par.add_run(), '请投标人在 Word 中填写此处报价、税率或金额。',
                                             author='bidflow', initials='b')
-                        else:
-                            _inline(cell.paragraphs[0], value, pictures, stamp, max(1, 15 / n - .45))
                         if ri == 0:
                             for run in cell.paragraphs[0].runs:
                                 run.bold = True
