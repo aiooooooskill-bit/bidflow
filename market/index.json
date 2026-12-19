@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "title": {
+    "en": "bidflow",
+    "zh": "bidflow"
+  },
+  "plugins": [
+    {
+      "name": "bidflow-dsh",
+      "title": {
+        "en": "bidflow",
+        "zh": "bidflow"
+      },
+      "description": {
+        "en": "Open bidflow in the left sidebar to analyze tenders, draft responses and export Word documents. Uses local models only and requires uv. Projects and reference files stay in ~/bidflow by default. Set dataRoot to choose another folder. Uninstalling the plugin keeps your data.",
+        "zh": "从左侧栏打开 bidflow，解读招标文件、编写响应文件并导出 Word。仅使用本地模型，需安装 uv。项目和资料默认保存在用户主目录的 bidflow 文件夹（~/bidflow），可通过 dataRoot 更改。卸载插件会保留数据。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2Ij4KICA8cGF0aCBkPSJNMTAgNi41aDExbDQuNSA0LjV2OE0yMSA2LjVWMTFoNC41TTEwIDYuNXYyM2g4LjVNMTQgMTVoN20tNyA0aDUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzNiOGM4MCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJtMTkgMjUgMyAzIDYtNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I4YzgwIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+Cjwvc3ZnPg==",
+      "repository": {
+        "url": "https://github.com/aiooooooskill-bit/bidflow",
+        "directory": "plugin/bidflow"
+      },
+      "versions": [
+        {
+          "version": "0.1.0-rc.1",
+          "publishTimestamp": 1797678383,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/aiooooooskill-bit/bidflow",
+            "commit": "51c33eae6c3b9a87c8a7386f640673ab3cdbe386",
+            "path": "plugin/bidflow"
+          },
+          "engines": {
+            "dsh": "^0.3.0-rc.4"
+          }
+        }
+      ]
+    }
+  ]
+}
