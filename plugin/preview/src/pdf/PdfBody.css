@@ -1,0 +1,144 @@
+.bf-pv-pdf-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  min-width: 100%;
+  padding: 12px;
+  overflow: visible;
+  background: #EBEEF2;
+  font-family: inherit;
+  white-space: normal;
+}
+
+[data-document-zoom-mode="fixed"] .bf-pv-pdf-body {
+  width: max-content;
+}
+
+.bf-pv-pdf-page {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow-x: visible;
+}
+
+.bf-pv-pdf-placeholder {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: #F5F6F7;
+}
+
+.bf-pv-pdf-canvas {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  margin-inline: auto;
+}
+
+.bf-pv-pdf-surface {
+  position: relative;
+  max-width: none;
+  margin-inline: auto;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.16);
+}
+
+.bf-pv-pdf-surface[hidden] {
+  display: none;
+}
+
+.bf-pv-pdf-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+.bf-pv-pdf-text .textLayer {
+  position: absolute;
+  inset: 0;
+  text-align: initial;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.bf-pv-pdf-text .textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.bf-pv-pdf-text .textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.bf-pv-pdf-text .textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.bf-pv-pdf-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+}
+
+.bf-pv-pdf-text .textLayer > :not(.markedContent),
+.bf-pv-pdf-text .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.bf-pv-pdf-text .markedContent {
+  display: contents;
+}
+
+.bf-pv-pdf-text ::selection {
+  background: rgba(47,99,214,0.25);
+  color: transparent;
+}
+
+.bf-pv-pdf-text br::selection {
+  background: transparent;
+}
+
+.bf-pv-pdf-text .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+.bf-pv-pdf-text .selecting .endOfContent {
+  top: 0;
+}
+
+.bf-pv-pdf-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  color: #61666B;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bf-pv-pdf-body .bf-pv-pdf-status {
+  color: #0F1115;
+}

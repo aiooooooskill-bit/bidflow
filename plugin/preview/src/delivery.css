@@ -1,0 +1,93 @@
+.bf-review,.bf-review-main { gap:16px; font-size:13px; line-height:1.6; overflow-wrap:anywhere }
+.bf-review-main { max-width:1000px }
+.bf-review-card { align-items:flex-start; padding:16px 20px; gap:20px }
+.bf-review-target { box-shadow:0 0 0 2px var(--bf-link); background:var(--bf-sourceSelected) }
+.bf-review-copy { flex:999 1 360px; min-width:0; gap:4px }
+.bf-review-copy summary { cursor:pointer; color:var(--bf-link); width:fit-content }
+.bf-review-entry { margin-top:8px; padding-top:8px; border-top:1px solid var(--bf-rule) }
+.bf-review-method { flex:1 1 240px; min-width:0; gap:6px }
+.bf-review-method label { gap:4px }
+.bf-review-method .bf-input { width:100% }
+.bf-review .bf-del-list { padding:12px 20px }
+.bf-review .bf-del-head { padding:12px 20px }
+.bf-review-footer { display:none; justify-content:flex-end }
+.bf-review-main:has(.bf-del-more[aria-expanded=true],.bf-review-card:nth-of-type(10)) .bf-review-footer { display:flex }
+.bf-del-columns { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; font-size:13px; line-height:20px }
+.bf-del-main { flex:999 1 600px; min-width:0 }
+.bf-del-stack { display:flex; flex-direction:column; gap:16px }
+.bf-del-side { flex:1 1 300px; min-width:0 }
+.bf-shell-assemble .bf-del-main { flex-basis:560px }
+.bf-shell-assemble .bf-del-side { flex-basis:344px }
+.bf-del-box { padding:16px; display:flex; flex-direction:column; gap:10px; overflow-wrap:anywhere }
+.bf-del-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; padding:14px 16px; border-bottom:.5px solid var(--bf-rule) }
+.bf-del-scroll { overflow-x:auto }
+.bf .bf-del-table { min-width:600px }
+.bf .bf-del-table :is(th,td) { vertical-align:top }
+.bf-del-chosen { background:var(--bf-sourceSelected) }
+.bf-del-columns b,.bf-review b { font-weight:600 }
+.bf .bf-del-more { padding:0; border:0; text-align:left; color:var(--bf-muted); background:transparent; box-shadow:none }
+.bf-del-list { display:flex; flex-direction:column; gap:8px; padding:10px 16px }
+.bf-del-evidence { padding:8px 10px; border-radius:8px; background:var(--bf-header) }
+.bf-del-blue { color:var(--bf-link) }
+.bf .bf-del-columns .bf-link.bf-small { font-size:12px }
+.bf-del-offline { display:flex; gap:8px; align-items:flex-start }
+.bf-del-offline input { margin:3px 0 0; width:13px; height:13px }
+.bf-del-checks label,.bf-del-table summary,.bf-del-reminders summary { cursor:pointer }
+.bf-del-reminders { gap:8px }
+.bf-del-toggle button { flex:auto }
+.bf-del-reminders summary > span { float:right; margin-left:10px }
+.bf-del-reminders .bf-owner-item { color:var(--bf-text); border:0; border-top:1px solid var(--bf-warm); margin-top:8px }
+.bf-del-reminders .bf-source-warning { max-width:100%; margin:0; padding:0 }
+.bf-del-reminders details details { color:var(--bf-link) }
+.bf-del-reminders details details div { white-space:pre-wrap }
+.bf .bf-del-checks { min-width:560px; table-layout:fixed }
+.bf .bf-del-checks :is(th,td) { padding-inline:12px; overflow-wrap:anywhere }
+.bf-del-checks input { flex:none }
+.bf-del-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.bf-del-summary > div { padding:8px 10px; border-radius:8px; background:var(--bf-header) }
+.bf-del-summary span { white-space:nowrap }
+.bf-del-download { gap:4px }
+.bf-del-download h3,.bf-del-download .bf-del-toggle { margin-bottom:6px }
+.bf-del-download > button { margin-top:4px }
+.bf-del-file { display:flex; align-items:center; gap:10px; padding:8px 0 }
+.bf-del-file .bf-grow { min-width:0 }
+.bf-del-icon { width:28px; height:28px; border-radius:6px; display:grid; place-items:center; font-size:11px; font-weight:700;
+  background:var(--bf-blue); color:var(--bf-link) }
+.bf-del-md { background:var(--bf-segment); color:var(--bf-secondary) }
+.bf .bf-del-top { align-items:flex-end; gap:12px }
+.bf-del-top > div:first-child { flex:1 1 420px }
+.bf .bf-del-top h2 { font-size:16px; font-weight:600 }
+.bf .bf-del-top p { margin-top:4px; line-height:1.6 }
+.bf-del-chapter { padding:6px 0; border-top:.5px solid var(--bf-rule) }
+.bf-del-chapter[draggable=true] { cursor:grab }
+.bf-del-chapter button { display:block }
+.bf .bf-input.bf-del-mark { display:block; width:100%; min-width:0; padding:0 7px; margin-bottom:4px }
+.bf-del-counts { gap:12px }
+.bf-del-counts .bf-row { gap:8px }
+.bf-del-counts .bf-secondary { line-height:22px }
+.bf-del-numbers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.bf-del-numbers label { padding:12px; border-radius:10px; background:var(--bf-orgBlue); font-size:24px; line-height:normal; font-weight:600 }
+.bf-del-numbers .bf-muted { font-weight:400 }
+.bf .bf-del-numbers input { field-sizing:content; min-width:1ch; max-width:70%; border:0; margin-right:6px; padding:0; background:transparent; appearance:textfield }
+.bf .bf-del-numbers input::-webkit-inner-spin-button { appearance:none }
+
+.bf-proof { border:1px solid var(--bf-rule); border-radius:9px; overflow-wrap:anywhere }
+.bf-proof summary,.bf-proof > label,.bf-proof > div { padding:10px 12px; cursor:pointer }
+.bf-proof[open] summary { background:var(--bf-header) }
+.bf-proof summary { position:relative }
+.bf-proof-role { cursor:help }
+.bf-proof-role:hover::after,.bf-proof summary:focus-visible .bf-proof-role::after {
+  content:attr(data-full); position:absolute; z-index:2; top:100%; left:12px; right:12px;
+  padding:8px 12px; border-radius:6px; color:var(--bf-bg); background:var(--bf-text);
+  line-height:1.6; pointer-events:none;
+}
+.bf-proof .bf-proof-invoice { padding-left:33px }
+.bf-proof-row,.bf-proof-invoice { border-top:1px solid var(--bf-faint) }
+.bf-proof-row { display:grid; grid-template-columns:16px 1fr auto auto; align-items:start; gap:5px 10px }
+.bf-proof-row input { margin:3px 0 0 }
+.bf-proof-row:has(input:disabled),.bf-proof-invoice:has(input:disabled) { cursor:default; color:var(--bf-muted) }
+.bf-proof-reason { grid-column:2/-1 }
+@media (max-width:620px) {
+  .bf-proof-row { grid-template-columns:16px 1fr }
+  .bf-proof-row span { grid-column:2 }
+}

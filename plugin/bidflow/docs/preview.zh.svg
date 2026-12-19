@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 380" width="920" height="380" font-family="system-ui,sans-serif" fill="#203733">
+  <rect width="920" height="380" rx="18" fill="#f3f6f5"/>
+  <rect x="22" y="22" width="876" height="336" rx="12" fill="#fff" stroke="#d7e5e2"/>
+  <path d="M196 22v336M196 91h702" stroke="#d7e5e2"/>
+  <text x="48" y="65" font-size="19" font-weight="700">DSH</text>
+  <rect x="36" y="91" width="146" height="42" fill="#e2f2ec" rx="9"/>
+  <g font-size="16"><text x="53" y="117" font-weight="700" fill="#187467">bidflow</text>
+    <text x="233" y="63" font-weight="700" fill="#187467">项目</text>
+    <text x="351" y="63">企业资料库</text>
+    <text x="549" y="63">方法论知识库</text>
+  </g>
+  <path d="M233 90h70" stroke="#208375" stroke-width="3"/>
+  <text x="233" y="143" font-size="24" font-weight="700">数据服务采购项目</text>
+  <g stroke="#d7e5e2" stroke-width="2"><path d="M254 203h553"/></g>
+  <g fill="#187467"><circle cx="254" cy="203" r="16"/><circle cx="408" cy="203" r="16"/></g>
+  <path d="m247 203 5 5 9-10" stroke="white" stroke-width="3" fill="none"/>
+  <circle cx="408" cy="203" r="6" fill="white"/>
+  <g fill="#fff" stroke="#bdd2cc" stroke-width="2"><circle cx="558" cy="203" r="13"/><circle cx="697" cy="203" r="13"/><circle cx="807" cy="203" r="13"/></g>
+  <g font-size="16" text-anchor="middle">
+    <text x="254" y="248">上传原文</text><text x="408" y="248" fill="#187467" font-weight="700">确认解读</text>
+    <text x="558" y="248">分章写作</text><text x="697" y="248">审查</text><text x="807" y="248">导出 Word</text>
+  </g>
+  <rect x="231" y="279" width="628" height="51" rx="9" fill="#f0f7f4"/>
+  <text x="248" y="310" font-size="15">核对资格要求和评分标准，确认后继续编排目录。</text>
+  <rect x="714" y="287" width="132" height="35" rx="7" fill="#187467"/>
+  <text x="780" y="310" fill="#fff" text-anchor="middle" font-size="15">查看解读</text>
+</svg>

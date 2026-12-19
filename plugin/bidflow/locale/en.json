@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "bidflow",
+    "description": "Open bidflow in the left sidebar to analyze tenders, draft responses and export Word documents. Uses local models only and requires uv. Projects and reference files stay in ~/bidflow by default. Set dataRoot to choose another folder. Uninstalling the plugin keeps your data.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,30 @@
+.bf-pv-zoom-frame {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bf-pv-zoom-scrollport {
+  height: 100%;
+  overflow: auto;
+}
+
+.bf-pv-zoom-surface {
+  max-width: none;
+}
+
+.bf-pv-zoom-revealZone {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--document-zoom-reveal-height);
+  pointer-events: none;
+}
+
+.bf-pv-zoom-frame[data-document-zoom-mode="fit-width"] .bf-pv-zoom-surface {
+  width: min(var(--document-zoom-width), 100%);
+}
+
+.bf-pv-zoom-frame[data-document-zoom-mode="fixed"] .bf-pv-zoom-surface {
+  width: calc(var(--document-zoom-width) * var(--document-zoom));
+}

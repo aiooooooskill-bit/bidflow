@@ -1,0 +1,84 @@
+@import "./files.css";
+@import './delivery.css';
+@import './written.css';
+@import './pdf/PdfBody.css';
+@import './zoom/ZoomViewport.css';
+@import './image/ImageBody.css';
+@import './excel/ExcelBody.css';
+@import './interpret.css';
+@import './outline.css';
+@import './organization.css';
+@import './library.css';
+@import './knowledge.css';
+
+.bf-pv-layout { display:flex; flex:1; min-height:0; }
+.bf-pv-panel { position:relative; display:flex; flex-direction:column; min-width:0; flex:none;
+  background:var(--bf-card); border-left:.5px solid var(--bf-rule); box-shadow:-8px 0 24px var(--bf-ring);
+  animation:bf-pv-open 160ms ease-out; z-index:1; }
+@keyframes bf-pv-open { from { transform:translateX(24px); opacity:.6 } to { transform:translateX(0); opacity:1 } }
+@media (prefers-reduced-motion:reduce) { .bf-pv-panel { animation:none } }
+.bf-pv-resize { position:absolute; z-index:4; inset:0 auto 0 -4px; width:8px; cursor:col-resize; touch-action:none; }
+.bf-pv-resize:focus-visible { outline:2px solid var(--bf-link); outline-offset:-2px; }
+.bf-pv-header { display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:.5px solid var(--bf-rule); }
+.bf-pv-tabs { display:flex; gap:4px; flex:1; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.bf .bf-pv-tabs button { display:block; padding:0 10px; height:28px; border:0; border-radius:7px; font-size:12px;
+  background:var(--bf-bg); color:var(--bf-secondary); max-width:180px; min-width:36px; text-overflow:ellipsis;
+  white-space:nowrap; overflow:hidden; }
+.bf .bf-pv-tabs button[aria-selected="true"] { background:var(--bf-segment); color:var(--bf-text); font-weight:500; flex-shrink:0; }
+.bf .bf-pv-icon { display:inline-flex; align-items:center; justify-content:center; flex:0 0 22px; height:22px;
+  border:0; padding:0; border-radius:6px; background:none; color:var(--bf-muted); }
+.bf .bf-pv-icon:hover { background:var(--bf-bg); }
+.bf-pv-hint { padding:5px 10px; background:var(--bf-amber); color:var(--bf-amberText); font-size:11px; }
+.bf-pv-viewer { flex:1; min-height:0; min-width:0; overflow:auto; }
+.bf-pv-viewer:is([data-format=pdf],[data-format=office]) { background:var(--bf-segment); }
+.bf-pv-viewer .bf-pv-status { display:flex; align-items:center; gap:8px; padding:10px; color:var(--bf-muted); font-size:13px; }
+.bf .bf-pv-status button, .bf .bf-pv-zoom-controls button, .bf .bf-pv-code-actions button,
+.bf .bf-pv-excel-tabs button { border:.5px solid var(--bf-rule); border-radius:6px; background:var(--bf-card); padding:3px 8px; }
+.bf-pv-zoom-controls { position:absolute; right:12px; bottom:12px; display:flex; gap:4px; align-items:center;
+  border:.5px solid var(--bf-rule); border-radius:8px; padding:4px; background:var(--bf-card); opacity:0; font-size:12px; }
+.bf-pv-zoom-controls:is([data-visible="true"],:focus-within,:hover) { opacity:1; }
+.bf-pv-pdf-text { --bf-pdf-highlight:rgba(255,202,54,.52) }
+.bf-pv-pdf-text ::highlight(bf-pv-location) { background-color:var(--bf-pdf-highlight); color:transparent; }
+.bf-pv-html { display:block; width:100%; height:100%; min-height:240px; border:none; background:var(--bf-card); }
+.bf-pv-text { box-sizing:border-box; min-width:100%; min-height:100%; padding:8px; }
+.bf-pv-text pre { margin:0; font:12px/19px ui-monospace,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.bf-pv-text[data-wrap="false"] pre { white-space:pre; }
+.bf-pv-text-line { display:block; padding:0 10px; }
+.bf-pv-line-number { display:inline-block; width:4em; padding-right:8px; color:var(--bf-muted); user-select:none; text-align:right; }
+.bf-pv-code-actions { display:flex; justify-content:flex-end; gap:4px; margin-bottom:8px; font-size:12px; }
+.bf-pv-markdown { min-width:0; padding:12px 16px; font-size:12px; line-height:19px; overflow-wrap:anywhere; }
+.bf .bf-pv-markdown :is(h1,h2,h3,h4,h5,h6) { margin:16px 0 6px; }
+.bf .bf-pv-markdown :first-child:is(h1,h2,h3,h4,h5,h6) { margin-top:0; }
+.bf .bf-pv-markdown p { margin:6px 0; }
+.bf-pv-markdown :is(ol,ul) { padding-inline-start:22px; margin:6px 0; }
+.bf-pv-md-task-item { list-style:none; }
+.bf-pv-markdown pre, .bf-pv-markdown blockquote { margin:8px 0; padding:6px 8px; background:var(--bf-bg); }
+.bf-pv-markdown pre { overflow:auto; }
+.bf-pv-markdown img { max-width:100%; }
+.bf-pv-md-table-wide,.bf-pv-md-table-fill { overflow-x:auto; }
+/* 表格规则照官方 ui-primitives MarkdownText.module.css：宽表按内容宽度横向滚动，少于 4 列的表铺满；单元格最小 100px、最大 min(30vw,320px)。 */
+.bf-pv-md-table-wide table { border-collapse:collapse; width:max-content; max-width:max-content; font-size:12px; }
+.bf-pv-md-table-fill table { border-collapse:collapse; width:100%; max-width:none; font-size:12px; }
+.bf-pv-markdown :is(th,td) { padding:10px 16px; text-align:start; vertical-align:top; min-width:100px; max-width:320px; max-width:min(30vw,320px); }
+.bf-pv-markdown th { border-bottom:.5px solid var(--bf-rule); color:var(--bf-muted); font-weight:500; }
+.bf-pv-markdown td { border-bottom:.5px solid var(--bf-rule); }
+.bf-pv-markdown :is(th,td):first-child { padding-left:0; }
+.bf-pv-markdown td:last-child { padding-right:0; }
+.bf-pv-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.bf-pv-excel-table { flex:1; min-height:0; overflow:auto; }
+.bf-pv-excel-table table { width:max-content; table-layout:fixed; border-collapse:collapse; font-size:11px; }
+.bf-pv-excel-table :is(td,th) { border:.5px solid var(--bf-rule); padding:2px 5px; }
+.bf-pv-excel-table th { background:var(--bf-header); color:var(--bf-muted); font-weight:500; }
+.bf-pv-excel-tabs { display:flex; gap:6px; padding:6px 10px; border-top:.5px solid var(--bf-rule); overflow-x:auto; font-size:11px; }
+.bf .bf-pv-excel-tabs button[aria-pressed="true"] { background:var(--bf-segment); }
+.bf-pv-excel-formula { position:absolute; top:20px; width:220px; padding:6px; background:var(--bf-amber); }
+
+/* 元信息框与字段表：照官方 MarkdownBody.module.css 的 .frontmatter 与 frontmatter-fields.module.css。 */
+.bf-pv-md-frontmatter { margin:0 0 16px; padding:10px 12px; border:.5px solid var(--bf-rule); border-radius:8px; background:var(--bf-bg); font-size:12px; line-height:18px; color:var(--bf-text); white-space:pre-wrap; }
+.bf-pv-md-frontmatter:empty { display:none; }
+.bf-pv-md-frontmatter-source { margin:0; font-family:ui-monospace,Menlo,monospace; white-space:inherit; }
+.bf-pv-md-fields { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:4px 16px; margin:0; }
+.bf-pv-md-field { display:contents; }
+.bf-pv-md-field-key { color:var(--bf-muted); font-family:ui-monospace,Menlo,monospace; }
+.bf-pv-md-field-value, .bf-pv-md-field-block { margin:0; }
+.bf-pv-md-field-block { font-family:ui-monospace,Menlo,monospace; }

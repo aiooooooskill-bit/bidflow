@@ -1,0 +1,75 @@
+.bf-outline { display:flex; flex-direction:column; gap:20px; font-size:13px; line-height:1.6 }
+.bf-outline .bf-gate-card { margin-bottom:-4px }
+.bf-outline-locked .bf-gate-text > p { display:none }
+.bf-outline .bf-gate-note button { margin-left:10px }
+.bf-outline :is(h2,h3) { font-size:14px; font-weight:600 }
+.bf-outline-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.bf-outline-list,.bf-outline-main { width:100%; max-width:980px; min-width:0 }
+.bf-outline-list,.bf-outline-details { box-sizing:border-box; display:flex; flex-direction:column; gap:8px; padding:14px 18px }
+.bf-outline-warm { border-radius:12px; background:var(--bf-amber) }
+.bf-outline-warm h2 { color:var(--bf-warning); font-size:13px }
+.bf-outline-warm .bf-outline-bar .bf-button,.bf-outline-entry > .bf-button { height:28px; padding:0 10px; font-size:12px }
+.bf-outline-warm .bf-outline-bar + .bf-small { margin-top:-6px }
+.bf-outline-entry { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px }
+.bf-outline-copy { flex:1 1 260px; min-width:0; overflow-wrap:anywhere }
+.bf-outline-entry > span:not(.bf-outline-number) { max-width:158px }
+.bf-outline-number { color:var(--bf-muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap }
+.bf-outline-reason { color:var(--bf-muted); font-size:12px; overflow-wrap:anywhere; margin-top:2px }
+.bf-outline-incomplete { display:inline-block; margin-right:8px; padding:0 6px; border-radius:5px; background:var(--bf-card);
+  box-shadow:inset 0 0 0 .5px var(--bf-warmStrong); color:var(--bf-warning); font-size:12px; font-weight:500 }
+.bf-outline-destination { width:218px; max-width:100%; display:flex; gap:8px; align-items:center; margin-left:auto }
+.bf-outline-destination .bf-green { font-weight:600 }
+.bf .bf-input.bf-outline-input { display:block; width:100%; min-width:0; height:34px; border-radius:8px; padding:0 10px;
+  font-size:13px; text-overflow:ellipsis; background:var(--bf-card) }
+.bf-outline-list.bf-card .bf-outline-entry { border-top:.5px solid var(--bf-rule); padding-top:8px }
+.bf-outline-columns { display:flex; align-items:flex-start; gap:20px }
+.bf-outline-main,.bf-outline-volume { display:flex; flex-direction:column; gap:20px }
+.bf-outline-volume { gap:8px }
+.bf-outline-table-wrap { overflow-x:auto; padding:1px; margin:-1px }
+.bf-outline-table { min-width:560px; table-layout:fixed }
+.bf-outline-table :is(th,td) { box-sizing:border-box }
+.bf-outline-table thead th:first-child { width:52% }
+.bf-outline-table thead th:nth-child(2) { width:28% }
+.bf-outline-table thead th:nth-child(3) { width:12% }
+.bf-outline-table tr > :last-child { padding-inline:6px; text-align:center }
+.bf-outline-name { display:flex; gap:8px; align-items:center }
+.bf-outline-name .bf-outline-number { text-align:right; min-width:1.25em; font-size:13px }
+.bf-outline-table .bf-outline-selected > * { background:var(--bf-sourceSelected) }
+.bf-outline-drop-before > * { box-shadow:inset 0 2px var(--bf-link) }
+.bf-outline-drop-after > * { box-shadow:inset 0 -2px var(--bf-link) }
+.bf-outline-dragging > * { opacity:.5 }
+.bf .bf-outline .bf-button:is(.bf-outline-toggle,.bf-outline-chapter,.bf-outline-handle,.bf-outline-link) {
+  align-self:flex-start; min-height:0; height:auto; padding:0; border:0; box-shadow:none; background:transparent;
+  line-height:1.6; white-space:normal; text-align:left; overflow-wrap:anywhere }
+.bf .bf-outline .bf-button.bf-outline-toggle { font-size:14px; font-weight:600 }
+.bf .bf-outline .bf-button.bf-outline-link,.bf .bf-outline-chapter:hover { color:var(--bf-link) }
+.bf .bf-outline-volume > .bf-button.bf-outline-link { padding:4px 8px }
+.bf .bf-outline .bf-outline-link:disabled { color:var(--bf-disabled) }
+.bf .bf-outline .bf-outline-link:not(:disabled):hover { text-decoration:underline }
+.bf .bf-outline .bf-button.bf-outline-handle { color:var(--bf-muted); letter-spacing:-3px; padding-right:3px; flex:none }
+.bf .bf-outline-handle:not(:disabled) { cursor:grab }
+.bf-outline-details { position:sticky; top:12px; flex:0 0 320px; max-height:calc(100vh - 100px); min-width:0; overflow-wrap:anywhere }
+.bf-outline-details > .bf-button { align-self:flex-start; flex:none }
+.bf-outline-detail-list { min-height:0; overflow:auto }
+.bf-outline-sub-row { padding:9px 0; border-top:.5px solid var(--bf-rule) }
+.bf-outline-sub-row .bf-outline-bar { margin-bottom:4px }
+@container bf-project (max-width:960px) {
+  .bf-outline-columns { flex-direction:column; align-items:stretch }
+  .bf-outline-details { bottom:8px; top:auto; flex-basis:auto; max-height:45vh; box-shadow:0 0 0 .5px var(--bf-ring),0 8px 24px var(--bf-ring) }
+}
+@container bf-project (max-width:680px) {
+  .bf-outline-entry { align-items:baseline }
+  .bf-outline-copy { flex-basis:calc(100% - 62px) }
+  .bf-outline-entry > span:not(.bf-outline-number) { margin-left:44px }
+  .bf-outline-destination { flex:1 1 160px }
+}
+.bf .bf-outline-overlay { right:var(--bf-outline-overlay-right,0px) }
+.bf-outline-dialog > label,.bf-outline-dialog-label { display:block; font-size:12px; color:var(--bf-muted); margin:12px 0 4px }
+.bf .bf-outline-dialog textarea.bf-outline-input { height:84px; padding:6px 8px }
+.bf-outline-dialog-list { max-height:190px; overflow:auto; border-radius:8px; box-shadow:0 0 0 .5px var(--bf-ring) }
+.bf-outline-dialog-list > div { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:7px 10px;
+  border-bottom:.5px solid var(--bf-faint); font-size:12px; line-height:18px }
+.bf-outline-dialog-list > div:last-child { border-bottom:0 }
+.bf-outline-dialog-list > div > span { flex:0 0 auto; max-width:35% }
+.bf-outline-check-entry { display:flex; align-items:flex-start; gap:8px }
+.bf-outline .bf-pill { margin-right:4px }

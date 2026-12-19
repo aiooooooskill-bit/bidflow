@@ -1,0 +1,127 @@
+.bf-pv-excel-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  white-space: normal;
+  font-family: inherit;
+}
+
+.bf-pv-excel-workbook {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  color-scheme: light;
+  color: CanvasText;
+}
+
+.bf-pv-excel-workbook .fortune-stat-area,
+.bf-pv-excel-workbook .luckysheet-sheets-item-function,
+.bf-pv-excel-workbook .fortune-cols-freeze-handle,
+.bf-pv-excel-workbook .fortune-rows-freeze-handle {
+  display: none;
+}
+
+.bf-pv-excel-workbook .luckysheet-sheet-area div.luckysheet-sheets-item {
+  padding-right: 5px;
+}
+
+.bf-pv-excel-workbook .luckysheet-sheet-area {
+  padding: 0;
+}
+
+.bf-pv-excel-workbook #luckysheet-sheet-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.bf-pv-excel-workbook .fortune-sheettab-container {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bf-pv-excel-workbook .fortune-sheettab-container .fortune-sheettab-container-c {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.bf-pv-excel-workbook .fortune-sheettab-scroll,
+.bf-pv-excel-workbook .fortune-sheet-area-right {
+  flex: none;
+}
+
+.bf-pv-excel-workbook .fortune-fx-input-container {
+  min-width: 0;
+}
+
+.bf-pv-excel-workbook .fortune-fx-input {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.bf-pv-excel-notice {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  color: #9A5B12;
+  background: #FEF5E7;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.bf-pv-excel-notice > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.bf-pv-excel-formulaWarning {
+  position: absolute;
+  top: 4px;
+  left: 142px;
+  z-index: 3;
+  display: flex;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  color: #9A5B12;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.bf-pv-excel-formulaWarning:focus-visible {
+  background: #FEF5E7;
+  outline: none;
+}
+
+@media (hover: hover) {
+  .bf-pv-excel-formulaWarning:hover {
+    background: #FEF5E7;
+    outline: none;
+  }
+}
+
+.bf-pv-excel-withFormulaWarning .fortune-fx-input {
+  padding-left: 24px;
+}
+
+.bf-pv-excel-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 16px;
+  color: #61666B;
+}

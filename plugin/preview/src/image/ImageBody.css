@@ -1,0 +1,52 @@
+.bf-pv-img-frame {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 100%;
+  height: max-content;
+  min-height: 100%;
+  padding: 12px;
+  font-family: inherit;
+  white-space: normal;
+}
+
+.bf-pv-img-frame:has([data-document-loading]) {
+  height: 100%;
+}
+
+.bf-pv-img-surface {
+  display: block;
+  flex: none;
+  max-width: none;
+  margin: auto;
+}
+
+.bf-pv-img-surface[hidden] { display: none; }
+
+.bf-pv-img-image {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  border-radius: 8px;
+  user-select: none;
+}
+
+.bf-pv-img-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 10px;
+  color: #61666B;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.bf-pv-img-image[data-pan="available"] { cursor: grab; }
+.bf-pv-img-image[data-pan="active"] { cursor: grabbing; }

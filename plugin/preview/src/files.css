@@ -1,0 +1,45 @@
+.bf .bf-files, .bf .bf-lots, .bf-lots-columns main { gap:16px }
+.bf .bf-files p, .bf-lots p, .bf-lots aside { line-height:20px }
+.bf .bf-file-row { gap:12px; padding:14px 16px; border-bottom:.5px solid var(--bf-rule) }
+.bf .bf-files h2 { font-size:16px; font-weight:600; margin-bottom:4px }
+.bf-file-row:last-child { border-bottom:0 }
+.bf-file-row .bf-doc-icon { width:32px; height:32px; border-radius:7px; font-size:12px }
+.bf .bf-lots-banner h2 { font-size:16px; line-height:24px; font-weight:600 }
+.bf .bf-lots-columns { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start }
+.bf-lots-columns main { flex:999 1 600px; min-width:0 }
+.bf-lots-columns aside { flex:1 1 300px; padding:16px; gap:10px }
+.bf-lots-columns :is(b,h3) { color:var(--bf-text); font-weight:600 }
+.bf-lots-columns main h3, .bf-lot-tree { padding:14px 16px }
+.bf-lots-columns main h3 { border-bottom:.5px solid var(--bf-rule) }
+.bf-lots-columns .bf-location-link { margin-right:6px }
+.bf-lots-columns summary { cursor:pointer }
+.bf-lot-diffs { max-height:260px; overflow:auto }
+.bf-lot-diffs p { margin-top:8px }
+.bf-lots-columns .bf-lot-foot { padding:10px 16px; border-top:.5px solid var(--bf-rule) }
+.bf-lot-tree { gap:10px }
+.bf-lot-tree .bf-row:not(:first-child) { padding-left:20px }
+.bf-lot-tree .bf-row > :first-child { width:140px; overflow-wrap:anywhere }
+.bf-lot-tree .bf-grow { height:6px; border-radius:3px; background:var(--bf-progressEmpty) }
+.bf .bf-targets { position:sticky; top:0; background:var(--bf-card); padding:6px 0 }
+.bf-targets div { padding:12px 20px; background:var(--bf-sourceSelected); border:1px dashed var(--bf-link); border-radius:8px }
+.bf-lot-edit { padding:16px; overflow-wrap:anywhere }
+.bf-lot-edit [draggable] { cursor:grab }
+.bf-section-row { padding-top:8px; border-top:.5px solid var(--bf-rule) }
+
+.bf .bf-lot-name { display:block; max-width:22em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+
+.bf-creation-summary { display:grid; gap:6px; padding:12px 14px; line-height:1.6 }
+.bf-pv-source { padding:16px; font-size:14px; line-height:1.7 }
+.bf-pv-source p { display:grid; grid-template-columns:3.5em 1fr; padding:8px; white-space:pre-wrap; overflow-wrap:anywhere }
+.bf-pv-source p[aria-current] { background:var(--bf-amber); border-radius:6px; box-shadow:inset 3px 0 var(--bf-amberText) }
+.bf-pv-source p span { color:var(--bf-muted); font-size:12px; font-variant-numeric:tabular-nums }
+.bf-file-heading { flex:1 1 420px; gap:3px }
+.bf .bf-file-name { background:none; border:none; padding:0; text-align:left; overflow-wrap:anywhere;
+  color:var(--bf-text); font-weight:500; font-size:13px }
+.bf .bf-file-name:hover { text-decoration:underline }
+.bf :is(.bf-files,.bf-lots) .bf-link { font-size:13px }
+.bf-lots-banner { padding:16px 20px; gap:12px }
+.bf-lots-columns .bf-table { min-width:600px; overflow-wrap:anywhere }
+.bf-lots-columns .bf-table thead th:first-child { width:8% }
+.bf-lots-columns .bf-table thead th:nth-child(2) { width:34% }
+.bf-lots-columns .bf-table thead th:is(:nth-child(3),:last-child) { width:18% }

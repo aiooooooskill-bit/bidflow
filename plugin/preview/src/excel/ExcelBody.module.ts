@@ -1,0 +1,1 @@
+export default {'body': 'bf-pv-excel-body', 'workbook': 'bf-pv-excel-workbook', 'notice': 'bf-pv-excel-notice', 'formulaWarning': 'bf-pv-excel-formulaWarning', 'withFormulaWarning': 'bf-pv-excel-withFormulaWarning', 'status': 'bf-pv-excel-status'}

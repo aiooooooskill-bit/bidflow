@@ -1,0 +1,64 @@
+.bf-org { display:flex; flex-direction:column; gap:16px }
+.bf-org h2,.bf-org h3 { font-size:14px; font-weight:600 }
+.bf-org-columns { display:flex; flex-wrap:wrap; align-items:flex-start; gap:16px }
+.bf-org-columns > * { min-width:0 }
+.bf-org .bf-muted,.bf-org-dialog .bf-muted { font-size:12px }
+.bf .bf-pick-proofs { gap:8px }
+.bf-proof-card { padding:12px 16px; font-size:13px; line-height:1.6 }
+.bf-proof-info { flex:1 1 270px; min-width:0; overflow-wrap:anywhere }
+.bf .bf-proof-card .bf-button:not(.bf-org-link) { height:28px; padding:0 10px; border-radius:7px; font-size:12px }
+.bf .bf-proof-card .bf-button.bf-org-link,.bf .bf-pick-bidder .bf-button.bf-org-link { align-self:center }
+.bf .bf-proof-choice { gap:4px; font-size:13px; max-width:100%; overflow-wrap:anywhere }
+.bf .bf-proof-choice select { height:30px; max-width:min(240px,100%); font-size:13px }
+.bf-pick-hint { margin-top:4px }
+.bf-org-ledger-ref { cursor:help }
+.bf-org-ledger-ref:focus-visible { outline:2px solid var(--bf-link); outline-offset:2px }
+
+.bf :is(input,select).bf-org-input { width:100%; height:34px; min-width:0; padding:0 10px; border:0; border-radius:8px;
+  box-shadow:0 0 0 .5px var(--bf-input); background:var(--bf-card); font-size:14px }
+.bf-org-footer { padding:10px 14px; border-top:.5px solid var(--bf-rule); font-size:12px; color:var(--bf-muted) }
+
+.bf-pick-list { flex:999 1 600px; overflow:hidden }
+.bf-pick-scroll { overflow-x:auto }
+.bf-pick-list table { min-width:620px }
+.bf-pick-list th:nth-child(1) { width:30% }
+.bf-pick-list th:nth-child(2) { width:44% }
+.bf-pick-list th:nth-child(3) { width:26% }
+.bf-pick-list :is(th,td) { vertical-align:top }
+.bf-pick-list tbody tr { cursor:pointer }
+.bf-org-selected > * { background:var(--bf-sourceSelected) }
+.bf-org-selected .bf-org-section-name { font-weight:600 }
+.bf-org-pick-status { display:flex; flex-direction:column; gap:6px }
+.bf-org-status-actions,.bf-org-detail-actions { display:flex; flex-wrap:wrap; gap:6px }
+.bf .bf-org-status-actions .bf-button { height:26px; padding:0 8px; border-radius:6px; font-size:12px }
+.bf-pick-detail { flex:1 1 300px; padding:16px; display:flex; flex-direction:column; gap:10px; font-size:13px; line-height:20px }
+.bf-org-judge { padding:8px 10px; border-radius:8px }
+.bf-org-judge-yes { background:var(--bf-orgGreen) }
+.bf-org-judge-some { background:var(--bf-amber) }
+.bf-org-judge-no { background:var(--bf-header); color:var(--bf-muted) }
+.bf-org-reason { font-size:12px; color:var(--bf-secondary) }
+.bf-org-judge-no .bf-org-reason { color:inherit }
+.bf .bf-org-detail-actions .bf-button { height:28px; padding:0 10px; border-radius:7px; font-size:12px }
+
+.bf .bf-button:is(.bf-org-link,.bf-org-section-name,.bf-org-material-title) {
+  box-shadow:none; background:none; border:0; padding:0; height:auto; min-height:0; justify-content:flex-start;
+  text-align:left; line-height:inherit; white-space:normal; font-size:inherit;
+}
+.bf .bf-button.bf-org-link { align-self:flex-start; font-size:13px; color:var(--bf-link) }
+.bf .bf-button.bf-org-muted-link { font-size:12px; color:var(--bf-muted) }
+.bf .bf-button:is(.bf-org-link,.bf-org-section-name,.bf-org-material-title):hover { text-decoration:underline; background:none }
+.bf .bf-button.bf-org-material-title { display:inline; font-weight:600; color:inherit }
+
+.bf .bf-org-overlay { right:var(--bf-outline-overlay-right,0px) }
+.bf .bf-org-dialog .bf-org-input { height:30px; padding:0 8px; border-radius:7px; font-size:13px }
+.bf-org-dialog-label { display:block; margin:12px 0 4px; font-size:12px; color:var(--bf-muted) }
+.bf-org-dialog-label input { margin-top:4px }
+.bf-org-dialog-list { max-height:190px; overflow:auto; border-radius:8px; box-shadow:0 0 0 .5px var(--bf-ring); font-size:12px }
+.bf-org-dialog-list h4 { margin:0; padding:6px 10px; font-size:12px; font-weight:500; color:var(--bf-muted);
+  background:var(--bf-header) }
+.bf-org-dialog-item { display:flex; justify-content:space-between; gap:8px; align-items:baseline; padding:7px 10px;
+  border-bottom:.5px solid var(--bf-faint); line-height:18px }
+.bf-org-dialog-item label { display:flex; align-items:baseline; gap:8px }
+.bf .bf-org-dialog-item .bf-org-link { font-size:12px; white-space:nowrap }
+.bf-org-dialog-list > p { padding:10px }
+.bf-org-pick-status .bf-pill { box-sizing:border-box; max-width:100%; white-space:normal }

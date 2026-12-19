@@ -1,0 +1,80 @@
+.bf .bf-shell-wiki { min-height:1860px }
+.bf .bf-shell-growth { min-height:860px; padding-bottom:40px }
+.bf-shell-wiki .bf-frame,.bf-shell-growth .bf-frame,.bf-wiki-content { display:flex; flex-direction:column; gap:16px }
+.bf .bf-wiki-heading p { margin-top:4px }
+.bf-shell-growth .bf-wiki-heading p { margin-top:2px }
+.bf .bf-shell-wiki .bf-lib-heading-copy { flex-basis:460px }
+.bf .bf-shell-growth .bf-lib-heading-copy { flex-basis:360px }
+.bf .bf-wiki-wide { height:36px; padding:0 14px }
+.bf .bf-wiki-heading .bf-wiki-wide { font-size:14px }
+.bf .bf-wiki-heading .bf-wiki-wide.bf-primary { padding:0 16px }
+.bf .bf-wiki-short { height:30px; border-radius:7px }
+.bf .bf-wiki-search { box-sizing:border-box; width:min(240px,100%); padding:0 12px }
+.bf-wiki-main { flex:999 1 600px; min-width:0; display:flex; flex-direction:column; gap:10px }
+.bf-wiki-group { display:flex; align-items:baseline; gap:8px; margin-top:6px }
+.bf-wiki-tags { display:flex; flex-wrap:wrap; align-items:center; gap:4px }
+.bf .bf-wiki-table { font-size:13px; line-height:20px }
+.bf .bf-wiki-table :is(th,td) { padding:10px 14px }
+.bf .bf-wiki-table tbody th { font-weight:500 }
+.bf .bf-wiki-table [data-selected] > * { background:var(--bf-sourceSelected) }
+.bf .bf-wiki-table [data-selected] th { font-weight:600 }
+.bf-wiki-detail { flex:1 1 340px; box-sizing:content-box; min-width:0; padding:18px; display:flex; flex-direction:column; gap:12px;
+  font-size:13px; line-height:21px; overflow-wrap:anywhere }
+.bf .bf-wiki-detail h2 { font-size:18px; font-weight:600 }
+.bf-wiki-rule { height:.5px; background:var(--bf-rule) }
+.bf-wiki-actions { gap:8px }
+.bf .bf-wiki-actions button:first-child { padding-inline:14px }
+.bf-wiki-markdown { padding:0; color:var(--bf-secondary); font-size:13px; line-height:21px }
+.bf .bf-wiki-markdown > :first-child { margin-top:0 }
+.bf .bf-wiki-markdown > :last-child { margin-bottom:0 }
+.bf .bf-wiki-markdown :is(h1,h2,h3,h4) { font-size:14px; font-weight:600 }
+.bf-wiki-note { background:var(--bf-orgBlue); border-radius:8px; padding:10px 12px; color:var(--bf-secondary) }
+.bf-wiki-rules { padding:16px 18px; display:flex; flex-wrap:wrap; gap:8px 24px; font-size:13px; line-height:21px; color:var(--bf-secondary) }
+.bf-wiki-rules b { color:var(--bf-text); flex:0 0 100%; font-weight:600 }
+.bf-wiki-pending { flex:999 1 520px; min-width:0; padding:16px; display:flex; flex-direction:column; gap:10px }
+.bf-wiki-pending-row { padding:12px 14px; border-radius:10px; box-shadow:0 0 0 .5px var(--bf-button); display:flex;
+  flex-direction:column; align-items:flex-start; gap:8px; font-size:13px; line-height:20px }
+.bf-wiki-pending-line { width:100%; gap:8px }
+.bf-wiki-pending-copy { flex:1 1 240px; min-width:0; overflow-wrap:anywhere }
+.bf-wiki-pending-copy b { font-weight:600 }
+.bf .bf-wiki-pending-row .bf-wiki-short { padding-inline:10px; font-size:12px }
+.bf .bf-wiki-pending-row .bf-primary { padding-inline:12px }
+.bf-wiki-eval-progress { line-height:18px }
+.bf-wiki-content > .bf-wiki-eval-progress { margin-top:-8px; text-align:right }
+.bf-wiki-added { padding:4px 8px; background:var(--bf-lightGreen); border-radius:5px }
+.bf .bf-wiki-added .bf-wiki-markdown { color:var(--bf-green) }
+.bf .bf-wiki-metrics :is(th,td) { padding:8px; white-space:nowrap; font-size:12px }
+.bf .bf-wiki-log table { min-width:440px }
+.bf .bf-wiki-edit { height:auto; min-height:64px; padding:8px 10px; resize:vertical; font:inherit; line-height:20px }
+.bf-wiki-steps { display:flex; flex-wrap:wrap; gap:8px 12px; margin:0; padding:8px 0 0; border:0; font-size:13px }
+.bf-wiki-steps label { display:inline-flex; align-items:center; gap:4px }
+.bf-growth-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
+.bf-growth-stat { padding:14px 16px }
+.bf-growth-value { font-size:26px; line-height:34px; font-weight:600; white-space:nowrap }
+.bf-growth-main { flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:16px }
+.bf-growth-table { min-width:0; overflow:hidden }
+.bf-growth-table-head { border-bottom:.5px solid var(--bf-rule); padding:14px 16px; display:flex; align-items:baseline; gap:8px }
+.bf .bf-growth-table-layout { font-size:13px; min-width:380px }
+.bf .bf-growth-table-layout :is(th,td) { padding:10px 16px }
+.bf .bf-growth-table-layout tbody th { font-weight:400 }
+.bf .bf-growth-table-layout td:last-child { white-space:nowrap }
+.bf-growth-track { height:6px; background:var(--bf-progressEmpty); border-radius:3px }
+.bf-growth-track span { display:block; height:100%; border-radius:inherit; background:var(--bf-secondary) }
+.bf-growth-empty { padding:14px 16px }
+.bf-growth-dataset { flex:1 1 320px; min-width:0; padding:16px; display:flex; flex-direction:column; gap:12px; font-size:13px; line-height:20px }
+.bf-growth-dataset-check { display:flex; gap:10px }
+.bf-dataset-projects { max-height:50vh; overflow:auto }
+.bf-dataset-row { padding:8px 4px; border-bottom:.5px solid var(--bf-rule) }
+.bf-dataset-row label { justify-content:space-between }
+@container (max-width:960px) {
+  .bf-growth-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container (max-width:800px) {
+  .bf-wiki-detail { flex:1 1 280px }
+}
+@container (max-width:700px) {
+  .bf .bf-shell-wiki,.bf .bf-shell-growth { padding-inline:16px }
+}
+@container (max-width:450px) {
+  .bf-growth-stats { grid-template-columns:minmax(0,1fr) }
+}

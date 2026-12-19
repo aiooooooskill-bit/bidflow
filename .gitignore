@@ -1,0 +1,13 @@
+projects/
+.venv/
+__pycache__/
+*.pyc
+library/
+.bidflow/
+tests/
+/.local-history/
+test/
+.DS_Store
+/.pylibs/
+/pypkg3/
+node_modules/

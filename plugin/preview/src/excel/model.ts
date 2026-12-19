@@ -1,0 +1,30 @@
+import { update as formatNumber, type Cell, type Sheet, type SheetConfig } from '@fortune-sheet/core'
+
+export interface ExcelLimits {
+  maxBytes: number
+  maxCells: number
+  timeoutMs: number
+}
+
+export const EXCEL_UNSUPPORTED_FEATURES = ['charts', 'images', 'shapes', 'conditionalFormatting'] as const
+
+export type ExcelUnsupportedFeature = typeof EXCEL_UNSUPPORTED_FEATURES[number]
+
+export interface ExcelPreview {
+  sheets: Sheet[]
+  missingResults: number
+  unsupportedFeatures: ExcelUnsupportedFeature[]
+}
+
+export function initialSelection(config: SheetConfig): NonNullable<Sheet['luckysheet_select_save']> {
+  const merge = config.merge?.['0_0']
+  return [{ row: [0, (merge?.rs ?? 1) - 1], column: [0, (merge?.cs ?? 1) - 1], row_focus: 0, column_focus: 0 }]
+}
+
+export function formatCell(cell: Cell, numberFormat: string): Cell {
+  if (cell.ht === undefined) cell.ht = typeof cell.v === 'number' ? 2 : typeof cell.v === 'boolean' ? 0 : 1
+  if (cell.ct === undefined) cell.ct = { fa: numberFormat, t: typeof cell.v === 'number' ? 'n' : typeof cell.v === 'boolean' ? 'b' : 's' }
+  const formatted = typeof cell.v === 'number' ? formatNumber(numberFormat, cell.v) as string | number : cell.v
+  cell.m = formatted === undefined ? '' : String(formatted)
+  return cell
+}

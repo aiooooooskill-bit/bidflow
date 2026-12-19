@@ -1,0 +1,1 @@
+export default {'body': 'bf-pv-pdf-body', 'page': 'bf-pv-pdf-page', 'placeholder': 'bf-pv-pdf-placeholder', 'canvas': 'bf-pv-pdf-canvas', 'surface': 'bf-pv-pdf-surface', 'text': 'bf-pv-pdf-text', 'status': 'bf-pv-pdf-status'}

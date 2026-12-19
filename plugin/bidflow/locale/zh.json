@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "bidflow",
+    "description": "从左侧栏打开 bidflow，解读招标文件、编写响应文件并导出 Word。仅使用本地模型，需安装 uv。项目和资料默认保存在用户主目录的 bidflow 文件夹（~/bidflow），可通过 dataRoot 更改。卸载插件会保留数据。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
