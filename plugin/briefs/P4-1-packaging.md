@@ -100,10 +100,10 @@ plugin/bidflow/
 
 ### 6. 发布与更新
 
-- 私有仓库，GitHub 上建 `bidflow`；本机需配好 git 凭据（`gh auth setup-git`）。
+- 公开仓库 `aiooooooskill-bit/bidflow`（2026-12-19 由私有改为公开，便于免登录托管索引和安装）。
 - 发版：改 `version` → 提交 → 打 tag `vX.Y.Z[-rc.N]` → `node market/build-index.mjs` 生成 `market/index.json`（Git 源，`path: plugin/bidflow`，固定到 tag 指向的提交；官方生成器不在 npm 包里，此脚本按同一格式生成，并用官方 `parseMarketIndex` 校验）→ 提交索引并推送 tag。
-- 用户侧：插件页“实验性插件”打开“自定义插件索引”，添加索引源（**必须是免登录可取的 `http(s)` URL**，私有仓库的 raw 地址返回 404，托管位置待定，见 P4-1-NOTES“索引托管”）；在“发现”里安装。之后有新版本时卡片显示“有新版本”，点更新；失败由 DSH 自动回滚旧版。
-- 首装也可手动：`dsh plugin --profile desktop add "git+https://github.com/<账号>/bidflow.git#<提交>&path:/plugin/bidflow"`。
+- 用户侧：插件页“实验性插件”打开“自定义插件索引”，添加索引源 `https://raw.githubusercontent.com/aiooooooskill-bit/bidflow/main/market/index.json`（官方要求免登录、无重定向的 `http(s)` URL）；在“发现”里安装。之后有新版本时卡片显示“有新版本”，点更新；失败由 DSH 自动回滚旧版。
+- 首装也可手动：`dsh plugin --profile desktop add "git+https://github.com/aiooooooskill-bit/bidflow.git#<提交>&path:/plugin/bidflow"`。
 
 ## 验收
 

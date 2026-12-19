@@ -50,4 +50,4 @@
 
 - 私有仓库 `aiooooooskill-bit/bidflow` 已建，main 与 tag `v0.1.0-rc.1`（提交 `51c33ea`）已推送；`market/index.json` 已生成并通过官方 `parseMarketIndex` 校验，安装 spec 为 `git+https://github.com/aiooooooskill-bit/bidflow.git#51c33ea…&path:/plugin/bidflow`。
 - 本机 git 经 `gh auth git-credential` 取凭据，`git ls-remote` 私有仓库可通，按 spec 安装可行。
-- **索引托管（未定）**：官方文档要求索引源是免登录、无重定向、返回 2xx 的 `http(s)` URL；私有仓库 raw 地址 404，原方案“添加 `git+https` 索引源”不成立。需另选托管位置。
+- **索引托管**：官方要求索引源是免登录、无重定向、返回 2xx 的 `http(s)` URL；私有仓库 raw 地址 404。用户决定仓库改公开（公开前已查：提交者邮箱为 git 配置邮箱，文件中仅有招标原文里的采购联系邮箱和测试用公司名）。索引源 `https://raw.githubusercontent.com/aiooooooskill-bit/bidflow/main/market/index.json` 匿名访问 200，匿名 `git ls-remote` 可取 tag。
