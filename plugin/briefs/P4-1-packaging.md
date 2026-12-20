@@ -98,17 +98,17 @@ plugin/bidflow/
 - `locale/zh.json`、`en.json`：`meta.description` 写清用途、入口位置（左侧栏“bidflow”）、只用本地模型、数据目录位置、卸载不删数据；`meta.detail` 中文指向 `docs/DETAIL.zh.md`。
 - `CHANGELOG.md` 每个版本一段。
 
-### 6. 发布与更新
+### 6. 发布与更新（2026-12-20 改为压缩包链接）
 
-- 公开仓库 `aiooooooskill-bit/bidflow`（2026-12-19 由私有改为公开，便于免登录托管索引和安装）。
-- 发版：改 `version` → 提交 → 打 tag `vX.Y.Z[-rc.N]` → `node market/build-index.mjs` 生成 `market/index.json`（Git 源，`path: plugin/bidflow`，固定到 tag 指向的提交；官方生成器不在 npm 包里，此脚本按同一格式生成，并用官方 `parseMarketIndex` 校验）→ 提交索引并推送 tag。
-- 用户侧：插件页“实验性插件”打开“自定义插件索引”，添加索引源 `https://raw.githubusercontent.com/aiooooooskill-bit/bidflow/main/market/index.json`（官方要求免登录、无重定向的 `http(s)` URL）；在“发现”里安装。之后有新版本时卡片显示“有新版本”，点更新；失败由 DSH 自动回滚旧版。
-- 首装也可手动：`dsh plugin --profile desktop add "git+https://github.com/aiooooooskill-bit/bidflow.git#<提交>&path:/plugin/bidflow"`。
+- 公开仓库 `aiooooooskill-bit/bidflow`。用户要求不另设插件来源，**不用插件索引**（原 `market/` 已删除）。
+- 发版：改 `version` 与 CHANGELOG → 提交 → 打 tag `vX.Y.Z` → 从 tag 导出 `plugin/bidflow` 后 `npm pack` 得到 `bidflow-dsh-X.Y.Z.tgz` → `gh release create vX.Y.Z <tgz>`，说明里写安装链接和 SHA-256。
+- 用户侧：插件页“安装”，在“包名或地址”粘贴 `https://github.com/aiooooooskill-bit/bidflow/releases/download/vX.Y.Z/bidflow-dsh-X.Y.Z.tgz`。DSH 的 tarball 安装走 `pnpm add <url>`。
+- 升级：tarball 安装不属于 DSH 的“可更新”类型（只有注册表包和固定提交的 Git 包可更新），插件页不会提示新版本；用户先卸载旧版再粘贴新链接安装（DSH 官方说明：“其他插件请先卸载再安装新版”）。数据在 `~/bidflow`（或 `dataRoot`），不受卸载影响。
 
 ## 验收
 
 1. 在一个全新 profile 里按“用户侧”步骤从索引安装 → 新建项目 → 数据出现在 `~/bidflow/projects/`。
-2. 发一个 `0.1.1` → 插件页显示“有新版本” → 更新 → 原项目仍在、可继续。
+2. 发一个 `0.1.1` → 卸载旧版、粘贴新链接安装 → 原项目仍在、可继续。
 3. 卸载插件 → 重装 → 原项目、资料库、wiki 修改全在。
 4. 故意发一个装不上的版本 → 更新失败后自动回到旧版。
 5. 数据目录配置为其他路径后生效。
