@@ -405,7 +405,7 @@ def _annotate_blanks(doc, container, known=(), personal=False):
                   and not (personal and build.agent_field(field))]
         if fields and par.runs:
             if par.text.startswith('【此处插入原件：') and par._p.xpath('./w:commentRangeStart'):
-                continue  # ③ 留空的原件已有专门批注。
+                continue  # ③ 留空或缺件的原件已有专门批注。
             categories = {word_category(field) for field in fields}
             note = {'page': '请在 Word 排版后填写此处页码。', 'original': '请在 Word 中插入原件或证明材料。',
                     'price': '请在 Word 中核对此处金额、报价或税率。'}
@@ -450,21 +450,21 @@ def _chapter_content(doc, pr, c, level, chapters, stamp, references=None, *, num
     _review_comments(doc, heading, pr, c['id'], f'第 {number} 章 {heading.text}')
     if c['form'] == '原件':
         for unit, sections in proof_sections(pr, c['id']):
-            if unit['blank'] and unit['chapter'] == c['id']:
-                if unit['purpose']:
-                    _heading(doc, unit['section_title'], level + 1)
-                placeholder = doc.add_paragraph(f'【此处插入原件：{unit["section_title"]}】')
-                _comment_ai(doc, placeholder, True)
-                continue
-            if not sections:
-                continue
             if unit['chapter'] != c['id']:
                 images = [image for section in sections for image in section['images']]
                 if images:
                     refs.add(doc.add_paragraph(), heading, images, 3)
                 continue
-            if unit['purpose']:
+            if unit['purpose'] and (sections or unit['gaps']):
                 _heading(doc, unit['section_title'], level + 1)
+            for label, focus in unit['gaps']:
+                placeholder = doc.add_paragraph(f'【此处插入原件：{unit["section_title"]}】')
+                if unit['blank']:
+                    _comment_ai(doc, placeholder, True)
+                else:
+                    note = (f'{label}。请核对并补齐原件。' if unit['no_originals'] or focus else
+                            f'资料库缺少此原件：{label}。请在 Word 中插入。')
+                    doc.add_comment(placeholder.runs, note, author='bidflow', initials='b')
             for section in sections:
                 dest = _heading(doc, section['title'], level + 1 + bool(unit['purpose']))
                 refs.add(doc.add_paragraph(), dest, section['images'], 2)

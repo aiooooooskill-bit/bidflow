@@ -440,9 +440,9 @@ def subject_warnings(scope, records, bodies):
             for (cid, sid, name), sources in hits.items()]
 
 
-def _chapter_proofs(pr, cid):
+def _project_proofs(pr):
     led = {e['no']: e for e in pr.read_json('out', 'ledger.json', default=[])}
-    return _proofs(pr, pr.read_json('out', 'outline.json'), led)[cid]
+    return _proofs(pr, pr.read_json('out', 'outline.json', default={'volumes': []}), led)
 
 
 def _picked_evidence(scope, rec):
@@ -486,7 +486,7 @@ def proof_summary(pr, cid, items=None):
     """把各组的要求和实选分开列出，同一条目的多组证据交给模型一并审查。"""
     records = pr.read_json('out', 'picks.json', default={})
     scope = binding.Scope(pr)
-    for unit in _chapter_proofs(pr, cid):
+    for unit in _project_proofs(pr)[cid]:
         nos = [e['no'] for e in unit['entries'] if items is None or e['no'] in items]
         if items is not None and not nos:
             continue
@@ -497,14 +497,60 @@ def proof_summary(pr, cid, items=None):
             yield f'{"、".join(nos)} {where}要求组「{unit["section_title"]}」 实际附入：{"、".join(chosen) or "无"}'
 
 
+def _proof_gap(unit, selected, provided, results):
+    if unit['blank']:
+        return '③ 已决定留空'
+    pending = [e['no'] for e in unit['entries'] if e['no'] not in provided]
+    if reason := unit['no_originals']:
+        if any(results.get(no, {}).get('result') == '待投标人提供' for no in pending):
+            return f'⑤ 判待投标人提供；③ 判无需原件：{reason}'
+        return ''
+    # 明确分组的证明可同时选用多件和报告缺口，已选部分不能抵消其余缺件。
+    partial = unit['purpose'] and unit['gap']
+    empty = not selected and (unit['purpose'] or unit['gap'])
+    if pending and (partial or empty):
+        return unit['gap'] or '待提供原件'
+    return ''
+
+
+def proof_requirements(pr, scope, records, cid=None):
+    """缺件提醒取全书各组的主位置，合册取本章各组（含跨章引用）。"""
+    from . import review
+    chapters = _project_proofs(pr)
+    owners = [u for chapter, units in chapters.items() for u in units if u['chapter'] == chapter]
+    shared = shared_proof_entries(owners)
+    results = pr.read_json('out', 'review.json', default={})
+    # 补件按台账提交，不能据此认定该条的每个证明组都已补齐。
+    provided = {n for g in review.groups(pr) if (g['action'] or {}).get('provided') for n in g['items']
+                if n not in shared or results.get(n, {}).get('result') == '满足'}
+    for proof in owners if cid is None else chapters[cid]:
+        rec = records.get(proof['id'], {})
+        unit = dict(proof, blank=decision(rec).get('mode') == '留空', gap=rec.get('gap', ''),
+                    no_originals=rec.get('no_originals', ''))
+        rows = placements(scope, rec)
+        gaps = []
+        if label := _proof_gap(unit, rec.get('use'), provided, results):
+            gaps.append((label, None))
+        financial = []
+        for row in rows:
+            ref = row['source']
+            row['missing_invoice'] = not row['paused'] and ref.get('need_invoice', False) and not ref['invoices']
+            if ref['kind'] == '财务' and not row['paused'] and not row['other'] and row.get('pages'):
+                financial.append(dict(id=row['material'], pages=row['pages']))
+        if financial:
+            text = ' '.join(dict.fromkeys([unit['section_title'], *group_summaries(unit, shared)]))
+            if issue := originals.finance_warning(text, financial, scope.materials):
+                gaps.append((issue, financial[0]['id']))
+        yield dict(unit, gaps=gaps, placements=rows)
+
+
 def proof_sections(pr, cid):
     """按用途成组，同一人的多份证件同节，发票随本组合同。"""
     records = pr.read_json('out', 'picks.json', default={})
     scope = binding.Scope(pr)
-    for unit in _chapter_proofs(pr, cid):
+    for unit in proof_requirements(pr, scope, records, cid):
         sections = {}
-        rec = records.get(unit['id'], {})
-        for placed in placements(scope, rec):
+        for placed in unit['placements']:
             if placed['paused']:
                 continue
             ref = placed['source']
@@ -519,9 +565,9 @@ def proof_sections(pr, cid):
             key = (ref['kind'], ref['id'])
             section = sections.setdefault(key, dict(title=title, images=[], missing=False))
             section['images'].extend(images)
-            if ref.get('need_invoice') and not ref['invoices']:
+            if placed['missing_invoice']:
                 section['missing'] = True
-        yield {**unit, 'blank': decision(rec).get('mode') == '留空'}, list(sections.values())
+        yield unit, list(sections.values())
 
 
 def materials(pr: Project, cid: str) -> list[tuple[str, list]]:

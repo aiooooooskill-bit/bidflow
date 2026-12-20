@@ -7,7 +7,7 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from . import assemble, binding, build, credentials, engine, intake, interpret, library, library_manage, organization, originals, review, volumes
+from . import assemble, binding, build, credentials, engine, intake, interpret, library, library_manage, organization, review, volumes
 from .fill_tables import chapter_fills
 from .project import Project
 from .volumes import fact, match
@@ -85,53 +85,19 @@ def _warnings(pr, scoped=None, *, check_names=False):
                                 else '仍有原件需要核对，未匹配处将保留占位。')))
 
     records = pr.read_json('out', 'picks.json', default={})
-    proof_requirements = {}
-    if any(c['form'] == '原件' for c in chapters.values()):
-        proof_requirements = {u['id']: u for u in pick._units(pr) if u['kind'] == '材料'}
-    provided = {n for g in review.groups(pr) if (g['action'] or {}).get('provided') for n in g['items']}
-    # 补件按台账提交，不能据此认定该条的每个证明组都已补齐。
-    shared = pick.shared_proof_entries(proof_requirements.values())
-    results = pr.read_json('out', 'review.json', default={})
-    if provided & shared:
-        provided.difference_update(no for no in shared if results.get(no, {}).get('result') != '满足')
-    for uid, unit in proof_requirements.items():
-        rec = records.get(uid, {})
-        if pick.decision(rec).get('mode') == '留空':
-            missing('pick', uid, '③ ' + unit['title'], unit['section_title'], '③ 已决定留空', None)
-            continue
-        if reason := rec.get('no_originals'):
-            if any(e['no'] not in provided and results.get(e['no'], {}).get('result') == '待投标人提供'
-                   for e in unit['entries']):
-                label = f'⑤ 判待投标人提供；③ 判无需原件：{reason}'
-                missing('pick', uid, '③ ' + unit['title'], unit['section_title'], label, None)
-            continue
-        # 明确分组的证明可同时选用多件和报告缺口，已选部分不能抵消其余缺件。
-        partial = unit['purpose'] and rec.get('gap')
-        empty = not rec.get('use') and (unit['purpose'] or rec.get('gap'))
-        if (partial or empty) and not all(e['no'] in provided for e in unit['entries']):
-            missing('pick', uid, '③ ' + unit['title'], unit['section_title'], rec.get('gap') or '待提供原件', None)
-    for uid, rec in records.items():
-        cid = uid.split('G')[0]
-        if cid not in chapters or chapters[cid]['form'] != '原件':
-            continue
-        financial = []
-        for index, placement in enumerate(pick.placements(scope, rec), 1):
-            location = f'③ {chapters[cid]["title"]} · 第 {index} 份'
+    for unit in pick.proof_requirements(pr, scope, records):
+        uid = unit['id']
+        for label, focus in unit['gaps']:
+            missing('pick', uid, '③ ' + unit['title'], unit['section_title'], label, focus)
+        for index, placement in enumerate(unit['placements'], 1):
+            location = f'③ {unit["chapter_title"]} · 第 {index} 份'
             focus = placement['material']
             # 跨主体和过期各有一条提醒，避免同一提醒出现在两个分组中。
             if placement.pop('expired', False):
                 expired('pick', uid, location, placement['title'], focus, placement['until'])
             add('pick', uid, location, placement, focus)
-            ref = placement['source']
-            if ref['kind'] == '财务' and not placement['paused'] and not placement['other'] and placement.get('pages'):
-                financial.append(dict(id=focus, pages=placement['pages']))
-            if not placement['paused'] and ref.get('need_invoice') and not ref['invoices']:
+            if placement['missing_invoice']:
                 missing('pick', uid, location, placement['title'], '缺发票', focus)
-        if financial:
-            if unit := proof_requirements.get(uid):
-                text = ' '.join(dict.fromkeys([unit['section_title'], *pick.group_summaries(unit, shared)]))
-                if issue := originals.finance_warning(text, financial, scope.materials):
-                    missing('pick', uid, '③ ' + unit['title'], unit['section_title'], issue, financial[0]['id'])
     bodies = pr.read_json('out', 'chapters.json', default={})
     if check_names:
         notices.extend(pick.subject_warnings(scope, records, bodies))
