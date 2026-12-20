@@ -64,6 +64,6 @@
 | 完成 | P1、P2；P3-1（含 1b 会话、1c 预览、1d 原文位置）至 P3-8；P3-9 总控会话通知；T1 测试夹具 | `briefs/*-NOTES.md` |
 | 完成 | 资料库重做 L1 解绑、L2 全文与字段（含 fix1–fix4b：精简与 wiki、主体绑定、按 wiki 识别、授权代表名单及 ⑦ 前可选） | 同上；方案见 `docs/LIBRARY-REDESIGN.md` |
 | 未开始 | L3 检索（需确认图）、L4 评测 | `docs/LIBRARY-REDESIGN.md` |
-| 方案已定 | P4-1 打包、P4-2 全流程验证（2026-12-19） | `briefs/P4-1-packaging.md`、`briefs/P4-2-e2e.md` |
+| 完成 | P4-1 打包、P4-2 全流程验证（含 fix1 原件缺口占位）；2026-12-20 发布 v0.1.0 | `briefs/P4-1-NOTES.md`、`briefs/P4-2-NOTES.md`；遗留见 `docs/BACKLOG.md` B2–B6 |
 
 各批只做了程序测试，DSH 桌面实测和真模型验收大多未做（已实机验收的只有 P2、P3-9）。P4 前集中补一轮：上海银行从 ⑤ 跑到 ⑦，补验 P2浦发 ④。旧 P3（按旧设计稿做的页面）已作废。
