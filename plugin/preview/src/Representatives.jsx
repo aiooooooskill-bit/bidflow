@@ -1,49 +1,96 @@
 import { useState } from 'react';
-import { btn, matches, pill, scanAccept } from './LibraryUI.js';
-import { IntakeActions, MultiUpload, ReviewEditor } from './LibraryReview.jsx';
+import { btn, idSides, sideLabels, link, matches, pill, scanAccept, thumbnailUrl } from './LibraryUI.js';
+import { IntakeActions, ReviewEditor } from './LibraryReview.jsx';
+
+export function IdentityScans({rec, name, review, pending={}, sameImage, toggle, pick, remove, person, ...props}) {
+  const {busy, choose} = props;
+  const controls = rec && <IntakeActions {...props} kind="人员证件" name={name} rec={rec} review={review}/>;
+  const back = idSides[1];
+  const hasBack = rec?.files.some(f=>f.side===back);
+  const changeMode = value => {
+    if (value && hasBack && !person) return remove(back,true);
+    if (value && (pending[back] || hasBack)) {
+      props.open({kind:'delete',title:'切换为正反面合图？',
+        description:hasBack?'保存人员时将删除单独的反面原件和整份识别结果，只识别正面栏的合图。':'将撤销反面选择，只使用正面栏的合图。',
+        confirm:()=>{pick(back,undefined); toggle(true);}});
+    } else toggle(value);
+  };
+  return <>
+    {!person && controls}
+    <div className={person ? 'bf-stack bf-person-id' : 'bf-id-sides'}>
+      {idSides.map((side,i)=>{
+        if (i && sameImage) return null;
+        const file = rec?.files.find(f=>f.side===side);
+        const label = (person ? '身份证 · ' : '')+sideLabels[i];
+        const selected = pending[side];
+        const action = file || selected ? '替换' : '上传';
+        return <div className={person ? 'bf-row bf-scan-row' : 'bf-soft bf-stack bf-id-side'} key={side}>
+          <b className={person?'bf-grow':''}>{label}</b>
+          {!person && <>
+            <span className="bf-small bf-muted">{sameImage?'正反面合图':i?'签发机关、有效期限':'姓名、性别、民族、出生、住址、公民身份号码'}</span>
+            {file ? <img src={thumbnailUrl({kind:rec.representative,name,file:file.file})} alt={label+'原件缩略图'}/>
+              : <div className="bf-empty bf-dashed">图片或单页 PDF</div>}
+          </>}
+          <div className="bf-row bf-small">
+            {selected ? <span className="bf-muted">待保存</span> : person && file && controls}
+            {link(action,()=>choose(scanAccept,upload=>pick(side,upload.token)),{disabled:busy,'aria-label':action+label})}
+            {selected ? link('撤销选择',()=>pick(side,undefined)) :
+              file && link('删除',()=>remove(side),{className:'bf-danger',disabled:busy,'aria-label':'删除'+label})}
+          </div>
+        </div>;
+      })}
+    </div>
+    <label className="bf-small"><input type="checkbox" checked={sameImage} disabled={busy}
+      onChange={e=>changeMode(e.target.checked)}/> 正反面在同一张图片上（只传正面栏）
+    </label>
+  </>;
+}
 
 export function Representative({role, row, review, ...props}) {
-  const { profile, run, api, reload, busy, go } = props;
+  const { profile, run, api, reload, busy, go, open } = props;
   const [contact, edit] = useState(row?.contact ?? {});
   const rec = row?.recognition;
   const fields = rec?.status.startsWith('已确认') && Object.fromEntries(rec.anchors.map(a=>[a.name,a.value]));
-  const [samePage, setSamePage] = useState(false);
+  const [combined, setCombined] = useState(false);
+  const sameImage = rec?.files.length ? rec.sameImage : combined;
   const [uploadError, setUploadError] = useState('');
+  const form = {role, ...(role === '法定代表人' ? {owner:profile.id} : {}), id:row?.id, version:rec?.version};
   const save = async changes => {
-    const result = await api('representativeSave', {
-      role, ...(role === '法定代表人' ? {owner:profile.id} : {}),
-      id:row?.id, version:rec?.version, ...changes,
-    });
+    const result = await api('representativeSave', {...form,...changes});
     await reload();
     if (!row && role === '授权代表') go('agents', {record:result.id});
   };
+  const pick = async (side,token) => {
+    setUploadError('');
+    try { await save({scans:{[side]:token},sameImage}); }
+    catch (error) { setUploadError(error.message.replace(/^bid library（资料库）失败：/u,'')); }
+  };
+  const remove = (side,combine=false) => open({
+    kind:'delete',operation:'representativeSave',form:{...form,removeSide:side,sameImage:combine},
+    title:combine?'删除单独的反面并切换为合图？':'删除'+side+'？',
+    description:combine?'将删除反面原件和识别全文，整份识别作废。正面栏已有图片时，将按合图重新识别。':
+      '将删除该面原件、识别全文和整份身份证识别结果。另一面原件和联系方式保留。',
+    after:()=>{setCombined(combine);setUploadError('');},
+  });
   return <div className="bf-stack bf-credential">
+    <IdentityScans {...props} rec={rec} name={row?.id} review={()=>review(row)} sameImage={sameImage}
+      toggle={value=>rec?.files.length ? run(()=>save({sameImage:value})) : setCombined(value)}
+      pick={pick} remove={remove}/>
+    {uploadError && <p className="bf-alert" role="alert">{uploadError}</p>}
     {row && <>
-      <div className="bf-row">
-        <IntakeActions {...props} kind="人员证件" name={row.id} rec={rec} review={()=>review(row)}/></div>
-      {row.warning && <div className="bf-notice">{row.warning}，项目保留相关占位。</div>}
+      {row.warning && !rec.status.startsWith('待上传') && <div className="bf-notice">{row.warning}，项目保留相关占位。</div>}
       {fields && <table className="bf-table bf-rep-table"><tbody>
-        <tr><th scope="row">姓名</th><td>{fields.姓名 || '未填'}</td></tr>
-        {row.details.性别 && row.details.出生日期 ? <>
-          <tr><th scope="row">性别</th><td>{row.details.性别}</td></tr>
-          <tr><th scope="row">出生日期</th><td>{row.details.出生日期}</td></tr>
-        </> : <tr><td colSpan={2} className="bf-muted">身份证号无法推算性别和出生日期，请核对号码</td></tr>}
-        <tr><th scope="row">公民身份号码</th><td>{fields.公民身份号码?.replace(/^(.{4}).+(.{4})$/u,'$1**********$2') || '未填'}</td></tr>
-        <tr><th scope="row">有效期至</th><td>{fields.有效期至 || '未填'}</td></tr>
+        {['姓名','性别','民族','出生','住址','公民身份号码','签发机关','有效期限'].map(key=>{
+          const value = key==='有效期限' ? [fields.有效期自,fields.有效期至].filter(Boolean).join(' 至 ') :
+            key==='公民身份号码' ? fields[key]?.replace(/^(.{4}).+(.{4})$/u,'$1**********$2') : fields[key];
+          return <tr key={key}><th scope="row">{key}</th><td>{value || '未填'}</td></tr>;
+        })}
       </tbody></table>}
       <div className="bf-contact">{['职务','手机','邮箱'].map(k=><label key={k}>{k}
         <input className="bf-input" value={contact[k] ?? ''} aria-label={(row.name || role)+k}
           onChange={e=>edit({...contact,[k]:e.target.value})}/></label>)}</div>
       <div>{btn('保存职务和联系方式',()=>run(()=>save({contact})),{small:true,disabled:busy})}</div>
     </>}
-    <label className="bf-small"><input type="checkbox" checked={samePage} disabled={busy}
-      onChange={e=>setSamePage(e.target.checked)}/> 正反面在同一页</label>
-    <MultiUpload {...props} onError={setUploadError} accept={scanAccept} label={row?'重新上传身份证正反面':'上传'+role+'身份证正反面'}
-      submit={async uploads=>{
-        setUploadError('');
-        try { await save({uploads, samePage}); } catch (error) { setUploadError(error.message.replace(/^bid library（资料库）失败：/u,'')); }
-      }}/>
-    {uploadError && <p className="bf-alert" role="alert">{uploadError}</p>}
   </div>;
 }
 
@@ -85,7 +132,7 @@ export function AgentPage(props) {
         <h2 className="bf-h2 bf-grow">{selected?'授权代表资料':'新增授权代表'}</h2>
         {selected && btn('删除…',remove,{className:'bf-danger',disabled:busy})}
       </div>
-      <span className="bf-med bf-muted">上传身份证正反面图片或 PDF，双面合在一页时请勾选，核对通过后自动确认。{selected && '换证后，已选用此人的项目需回项目设置重新选择。'}</span>
+      <span className="bf-med bf-muted">正反面传齐后一起识别，核对通过后自动确认。{selected && '换证后，已选用此人的项目需回项目设置重新选择。'}</span>
       <Representative {...props} key={selected?.id} row={selected} role="授权代表"
         review={show}/>
     </main>

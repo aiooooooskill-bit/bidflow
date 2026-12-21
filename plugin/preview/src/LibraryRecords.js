@@ -1,10 +1,11 @@
 import { SubjectSelect } from './SubjectControls.jsx';
-import { ReviewEditor, IntakeActions, MultiUpload, searchable } from './LibraryReview.jsx';
+import { IdentityScans } from './Representatives.jsx';
+import { ReviewEditor, IntakeActions, searchable } from './LibraryReview.jsx';
 import { createElement as h, Fragment, useState } from 'react';
 import { btn, card, clean, el, field, input, link, matches,
-  personFields, personScans, scanAccept } from './LibraryUI.js';
+  idSides, personFields, personScans, scanAccept } from './LibraryUI.js';
 
-function ScanActions({ file, label, pending, pick, clear, identity, props }) {
+function ScanActions({ file, label, pending, pick, clear, props }) {
   const { record, busy, choose, setReview, open } = props;
   const name = record?.name;
   const rec = record?.documents[file];
@@ -15,8 +16,7 @@ function ScanActions({ file, label, pending, pick, clear, identity, props }) {
   return el('div','bf-row bf-small',
     pending ? el('span','bf-muted','待保存') : rec && h(IntakeActions,{...props,kind:'人员证件',
       name,file,rec,review:()=>setReview(file)}),
-    identity ? h(MultiUpload,{...props,accept:scanAccept,label:action,submit:pick})
-      : link(action,()=>choose(scanAccept,upload=>pick(upload.token)),{disabled:busy}),
+    link(action,()=>choose(scanAccept,upload=>pick(upload.token)),{disabled:busy}),
     pending ? link('撤销选择',clear) : rec && link('删除…',remove,{className:'bf-danger',disabled:busy}));
 }
 
@@ -40,7 +40,10 @@ function PersonEditor(props) {
   const [bio, setBio] = useState(record?.bio ?? '');
   const [ai, setAi] = useState(false);
   const [scans, setScans] = useState({});
-  const [samePage, setSamePage] = useState(false);
+  const idFile = idSides.map(side=>record?.scans[side]).find(Boolean);
+  const card = record?.documents[idFile];
+  const [sameImage, setSameImage] = useState(card?.sameImage ?? false);
+  const pickScan = (side,token) => setScans(old=>({...old,[side]:token}));
   const updateCert = (i, key, value) => setCertificates(old => old.map((row, j) => j === i ? { ...row, [key]: value } : row));
   const put = (key, value) => setValues(old => ({ ...old, [key]: value }));
   const draft = () => run(async () => {
@@ -56,7 +59,8 @@ function PersonEditor(props) {
   return h('form', { className: 'bf-card bf-stack bf-lib-person-editor',
     onSubmit: event => {
       event.preventDefault();
-      save('personSave', { owner, fields: values, original: name, roles, certificates, bio, scans, samePage });
+      save('personSave', { owner, fields: values, original: name, roles, certificates, bio, scans, sameImage, idVersion:card?.version,
+        removeSide:sameImage && record?.scans[idSides[1]] ? idSides[1] : undefined });
     } },
   el('div', 'bf-row',
     el('h2', 'bf-h2 bf-grow', clean(name) || t('新增人员')),
@@ -94,18 +98,15 @@ function PersonEditor(props) {
         }),
           { 'aria-label': t('移除证书') }))))),
   el('section', 'bf-labeled', el('b','',t('证件扫描件')),
-    el('div','bf-muted bf-small','一个栏位只放一种证件。身份证可选正反面两张图片，或一份合页图片或 PDF。证件确认后只补空格。'),
-    personScans.map((label,i) => {
-      const file = record?.scans[label];
-      const doc = record?.documents[file];
-      return h('div',{className:'bf-row bf-scan-row',key:label},
-        el('span','bf-grow',label, doc && doc.files.length>1 ? ' · '+doc.files.length+' 张' : ''),
-        i===0 && el('label','bf-small',h('input',{type:'checkbox',checked:samePage,disabled:busy,
-          onChange:e=>setSamePage(e.target.checked)}),' 正反面在同一页'),
-        h(ScanActions,{file,label,pending:scans[label],identity:i===0,props,
-          pick:token=>setScans(old=>({...old,[label]:token})),
-          clear:()=>setScans(old=>({...old,[label]:undefined}))}));
-    })),
+    el('div','bf-muted bf-small','一个栏位只放一种证件。身份证每面限一张图片或单页 PDF，保存并传齐后一起识别。证件确认后只补空格。'),
+    h(IdentityScans,{...props, person:true, rec:card, name, pending:scans, sameImage, toggle:setSameImage,
+      pick:pickScan, review:()=>props.setReview(idFile), remove:side=>props.open({
+        kind:'delete',operation:'personScanDelete',form:{name,file:idFile,version:card.version,side},
+        title:'删除'+side+'？',description:'将删除该面原件、识别全文和整份身份证识别结果。另一面原件和已填的人员资料保留。'})}),
+    personScans.map(label=>h('div',{className:'bf-row bf-scan-row',key:label},
+      el('span','bf-grow',label),
+      h(ScanActions,{file:record?.scans[label],label,pending:scans[label],props,
+        pick:token=>pickScan(label,token),clear:()=>pickScan(label,undefined)})))),
   field(t('履历和业绩概述'), h('textarea', { className: 'bf-input bf-lib-bio', value: bio,
     placeholder: t('直接写，或让 AI 根据下方业绩记录起草'), onChange: event => setBio(event.target.value) })),
   el('div', 'bf-row bf-lib-draft', ai && el('span', 'bf-warn bf-small', t('AI 草稿，需核对')),

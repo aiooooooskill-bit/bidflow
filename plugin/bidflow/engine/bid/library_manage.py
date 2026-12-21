@@ -16,7 +16,7 @@ from .library import IMAGE_LINK, atomic_file, component, json_file, library_path
 from .written import BID_PRICE
 
 PEOPLE_FIELDS = ('姓名', '性别', '出生年月', '从业年限', '学历', '毕业学校', '毕业年份', '专业', '职称', '职务')
-PERSON_SCANS = ('身份证（正反面）', '学历证书', '职称证书', '社保证明')
+PERSON_SCANS = (*credentials.ID_SIDES, '学历证书', '职称证书', '社保证明')
 DOC_TYPES = (credentials.LICENSE, credentials.BANK, '资质 / 体系证书', '信用查询截图')
 QUERY_CARD_ORDER = ('信用中国', '中国政府采购网', '执行信息公开网')
 DOC_EXT = library.IMG_EXT | {'.pdf'}
@@ -83,13 +83,11 @@ def _profile_row(name, path, fields, docs, people):
             'details': library.profile_details(path), 'source': meta.get('来源', ''), 'updated': meta.get('更新', '')}
 
 
-def _save_profile(form, *, delete=False):
-    subject = form.get('subject')
-    path, old = _subject(subject)
+def _profile_values(form, *, old=None, delete=False):
+    old = old or {}
     selected = {_text(form.get('field')): ''} if delete else _mapping(form.get('fields'))
     reserved = _reserved_fields()
     editable = set(credentials.license_fields()) if not delete and not form.get('adding') else set()
-    details = library.profile_details(path)
     expected = _mapping(form.get('expected', {}))
     values = {}
     for key, value in selected.items():
@@ -99,18 +97,25 @@ def _save_profile(form, *, delete=False):
             raise ValueError('请在通讯地址中修改标书地址。')
         if key in reserved and key not in editable:
             raise ValueError('该字段来自营业执照或开户证明，请在上面修改。')
-        if form.get('adding') and (key in old or key in details or key in PROFILE_FIELDS):
+        if form.get('adding') and key in old:
             raise ValueError('该字段已存在，请直接编辑。')
-        if delete and key not in old and key not in details:
+        if delete and key not in old:
             raise ValueError('该字段已删除。')
         if _blocked(key):
             raise ValueError('档案不能保存本次投标价格或税率。')
         if _external(key):
             raise ValueError(f'请在对应证件、代表资料或本项目中维护“{key}”。')
-        if key in expected and expected[key] != {**old, **details}.get(key, ''):
+        if key in expected and expected[key] != old.get(key, ''):
             raise ValueError(f'“{key}”已修改，请刷新档案后再保存。')
         values[key] = _text(value, limit=12000 if key in PROFILE_SECTIONS else 2000,
                             multiline=key in PROFILE_SECTIONS)
+    return values
+
+
+def _save_profile(form, *, delete=False):
+    subject = form.get('subject')
+    path, old = _subject(subject)
+    values = _profile_values(form, old={**old, **library.profile_details(path)}, delete=delete)
     if '投标人名称' in values:
         name = component(values['投标人名称'])
         existing = library.subject_for(name)
@@ -134,7 +139,7 @@ def _save_profile(form, *, delete=False):
         body = section[2]
         row = re.compile(r'^(-[^\S\n]*' + re.escape(key) + r'[^\S\n]*[：:][^\S\n]*).*$', re.M)
         if delete:
-            body = row.sub('', body)
+            body = re.sub(row.pattern + r'\n?', '', body, flags=re.M)
         elif row.search(body):
             body = row.sub(lambda match: match[1] + value, body)
         else:
@@ -340,13 +345,31 @@ def _delete_legal(form):
                          {library_path(folder, '_信息.json'): rows})
 
 
+def _store_card(scans, docs, card):
+    for side in credentials.ID_SIDES:
+        scans.pop(side, None)
+    if card['files']:
+        key = card['files'][0]['file']
+        docs[key] = card
+        for item in card['files']:
+            scans[item['side']] = key
+
+
 def _delete_scan(form):
     name, file = component(form.get('name')), component(form.get('file'))
     row = _record('人员', name)
     doc = row and row['documents'].pop(file, None)
     if not doc or doc['version'] != form.get('version'):
         raise ValueError('证件已变更，请刷新后再删除。')
-    row['scans'] = {k: v for k, v in row['scans'].items() if v != file}
+    if doc['slot'] == '身份证':
+        side = form.get('side')
+        if side not in credentials.ID_SIDES:
+            raise ValueError('请选择要删除的身份证面。')
+        remaining = credentials.id_card(doc, {}, {}, {}, same_image=doc['sameImage'], remove=side)
+        _store_card(row['scans'], row['documents'], remaining)
+        doc['files'] = [item for item in doc['files'] if item['side'] == side]
+    else:
+        row['scans'] = {k: v for k, v in row['scans'].items() if v != file}
     for cert in row['certificates']:
         if cert.get('扫描件') == file:
             del cert['扫描件']
@@ -596,32 +619,38 @@ def _save_record(kind, form, uploads):
     name = component(values['姓名'])
     sources = {}
     docs = {}
-    def scan(tokens, slot):
+    def scan(token, slot):
         from .intake import pending
-        if not isinstance(tokens, list) or not tokens or (slot != PERSON_SCANS[0] and len(tokens) != 1):
-            raise ValueError('请按栏位上传证件。')
-        files = []
-        for token in tokens:
-            src = _attachment(token, uploads)
-            filename = uuid4().hex + src.suffix.lower()
-            sources[filename] = src
-            files.append((filename, src))
-        result = pending(files)
-        if slot == PERSON_SCANS[0]:
-            credentials.check_id_pages(result, form)
+        src = _attachment(token, uploads)
+        key = uuid4().hex + src.suffix.lower()
+        sources[key] = src
+        result = pending([(key, src)])
         expected = recognition.rules('人员证件')['slots'].get(slot)
         if not expected:
             raise ValueError('请在资料类型中配置上传栏位：' + slot)
         result.update(slot=slot, expected=expected)
-        key = files[0][0]
         docs[key] = result
         return key
 
     scans = dict((previous or {}).get('scans', {}))
-    for key, upload in _mapping(form.get('scans', {})).items():
-        if key not in PERSON_SCANS:
-            raise ValueError('扫描件类型无效。')
-        scans[key] = scan(upload if key == PERSON_SCANS[0] else [upload], key)
+    incoming = _mapping(form.get('scans', {}))
+    if not incoming.keys() <= set(PERSON_SCANS):
+        raise ValueError('扫描件类型无效。')
+    sides = {k: incoming[k] for k in credentials.ID_SIDES if k in incoming}
+    card_key = next((scans[k] for k in credentials.ID_SIDES if k in scans), None)
+    original = previous['documents'][card_key] if card_key else None
+    same_image = form.get('sameImage', original and original['sameImage']) is True
+    if sides or original and same_image != original['sameImage']:
+        if original and form.get('idVersion') != original['version']:
+            raise ValueError('身份证已更新，请刷新后重传。')
+        remove = form.get('removeSide') if same_image else None
+        if remove and remove != credentials.ID_SIDES[1]:
+            raise ValueError('切换合图只能移除单独的反面。')
+        card = credentials.id_card(original, sides, uploads, sources, same_image=same_image, remove=remove)
+        _store_card(scans, docs, card)
+    for key, token in incoming.items():
+        if key not in credentials.ID_SIDES:
+            scans[key] = scan(token, key)
     certs = []
     stored = {cert.get('扫描件') for cert in (previous or {}).get('certificates', [])}
     for cert in form.get('certificates', []):
@@ -629,14 +658,14 @@ def _save_record(kind, form, uploads):
         attrs = {key: _text(cert.get(key, '')) for key in ('名称', '等级', '编号', '有效期至')}
         attrs['有效期至'] = _date(attrs['有效期至'])
         if cert.get('upload'):
-            attrs['扫描件'] = scan([cert['upload']], '证书行')
+            attrs['扫描件'] = scan(cert['upload'], '证书行')
         elif cert.get('扫描件') and cert['扫描件'] in stored:
             attrs['扫描件'] = cert.get('扫描件')
         if any(attrs.values()):
             certs.append(attrs)
     active = set(scans.values()) | {c.get('扫描件') for c in certs}
     for file, rec in (previous or {}).get('documents', {}).items():
-        if file in active:
+        if file in active and file not in docs:
             if old_name != name:
                 from .intake import reverify
                 reverify('人员证件', rec, ('人员', old_name), owner, name)
@@ -944,7 +973,9 @@ def command(operation, form, uploads=None, output=None):
         'personScanDelete': lambda: _delete_scan(form),
         'legalDelete': lambda: _delete_legal(form),
         'profileSave': lambda: _save_profile(form),
-        'subjectAdd': lambda: intake.document({'kind': '资质', 'upload': form.get('upload')}, uploads, create=True),
+        'subjectCreate': lambda: credentials.create_subject(_profile_values(form)),
+        'subjectAdd': lambda: intake.document({'kind': '资质', 'upload': form.get('upload'),
+                                              'fields': _profile_values(form)}, uploads, create=True),
         'licenseDecide': lambda: credentials.decide(form),
         'representativeSave': lambda: credentials.representative(form, uploads),
         'agentDelete': lambda: credentials.delete_agent(form),

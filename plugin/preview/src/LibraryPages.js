@@ -151,7 +151,6 @@ function ProfileImportDialog({ t, model, common, execute }) {
 
 export function LibraryPage({ t, route, navigate, request, upload, preview, reader, snapshot, initialModule, registerModal }) {
   const tab = route.tab ?? 'modules';
-  const [creating,setCreating] = useState(null);
   const [assignment, setAssignment] = useState(null);
   const [snapshotData, setData] = useState(snapshot ?? null);
   const [record, setRecord] = useState(initialModule ?? null);
@@ -223,12 +222,6 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
 
   useEffect(() => {
     if (!data || busy) return;
-    const created = creating && snapshotData.qualifications.find(r=>r.file===creating);
-    if (created) {
-      setCreating(null);
-      go('profile',{subject:data.profiles.find(p=>p.id===created.owner).name});
-      return;
-    }
     if (![...data.cases, ...data.qualifications, ...data.finance, ...data.licenseDrafts,
         active?.legal?.recognition, ...data.agents.map(r=>r.recognition),
         ...data.people.flatMap(p => Object.values(p.documents))].some(row => row?.status === '识别中')) return;
@@ -237,7 +230,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
       if (!controller.signal.aborted) setData(fresh);
     }).catch(e => { if (!controller.signal.aborted) setError(e.message); }), 2500);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [snapshotData, busy, active?.id, creating]);
+  }, [snapshotData, busy, active?.id]);
 
   async function run(work) {
     if (inFlight.current) return;
@@ -286,7 +279,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
       (['营业执照','开户许可证 / 基本存款账户信息'].includes(row.type)?'公司档案中已写入的值保留。':'')+
       '已选用它的项目会提示“资料已删除，请重新选择”。',
     after:()=>go(tab)});
-  const context = { t, data, removeDocument, setCreating, profile:active, move, key:tab + active?.id, route: { ...route, tab, libraryRevision: revision }, go, open: onOpen, choose,
+  const context = { t, data, removeDocument, profile:active, move, key:route.newSubject ? 'newSubject' : tab + active?.id, route: { ...route, tab, libraryRevision: revision }, go, open: onOpen, choose,
     preview, reader, upload, run, api: request, reload, busy };
   const heading = tab === 'module' ? 'profile' : tab === 'finance' ? 'docs' : tab;
   const common = { close, busy, error };
@@ -314,7 +307,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
         el('h1', 'bf-h1', t('library')),
         el('p', 'bf-med bf-muted', t(subtitles[heading]))),
       tab === 'modules' && btn(t('导入 Word 方案'), () => choose(wordAccept, file => importModules(file)), { primary: true, disabled: busy }),
-      tab === 'profile' && btn(t('导入 Word 资料'), () => choose(wordAccept, async file => {
+      tab === 'profile' && !route.newSubject && !route.draftFile && btn(t('导入 Word 资料'), () => choose(wordAccept, async file => {
         const subject = active.name;
         const rows = await request('profileExtract', { upload: file.token, subject });
         onOpen({ kind: 'profileImport', rows, subject, after: saved => go('profile', { subject: saved.subject }) });

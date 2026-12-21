@@ -19,16 +19,10 @@ def _entry(key, kind, title, row, rec, line, *, pages=None, **extra):
 
 
 def _faces(rec):
-    # 身份证件的姓名、身份证号在正面，有效期在反面。缺少可靠页证据时不猜顺序。
-    result = {}
-    for a in rec.get('anchors', []):
-        if not a.get('value') or not a.get('page'):
-            continue
-        if a['name'] in ('姓名', '公民身份号码'):
-            result['正面'] = a['page']
-        elif a['name'] == '有效期至':
-            result['反面'] = a['page']
-    return result
+    return {'正面': 1, '反面': 1 if rec['sameImage'] else 2} if rec.get('slot') == '身份证' else {}
+
+
+ID_PRIVATE = {'民族', '住址', '签发机关'}
 
 
 def representatives(pr, owner):
@@ -62,7 +56,7 @@ def public_item(item):
 def _fields(rec):
     for group in ('anchors', 'keys', 'extra'):
         for row in rec.get(group, ()):
-            if not row['value']:
+            if not row['value'] or rec['type'] == '身份证件' and row['name'] in ID_PRIVATE:
                 continue
             page = row.get('page')
             source = f'第{page}页' if page else '无页码'
@@ -131,7 +125,7 @@ def catalog(pr, scope):
             rec = row['documents'][file]
             key = 'P' + sha256(file.encode()).hexdigest()[:12]
             fields = '；'.join(a['name'] + '：' + a['value'] for a in rec['anchors']
-                              if a['value'] and a['name'] != '公民身份号码')
+                              if a['value'] and a['name'] not in ID_PRIVATE | {'公民身份号码'})
             out[key] = _entry(key, '人员', row['name'] + ' · ' + doc['title'], row, rec, fields,
                               person=row['name'], file=file, type=rec['type'], expired=doc['expired'],
                               until=doc['until'], expiryWarning=doc['expiryWarning'],

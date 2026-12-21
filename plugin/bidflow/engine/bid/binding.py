@@ -42,7 +42,7 @@ def source(kind, key, row, bidder):
 def person_documents(row, check):
     """按人员页的扫描件栏位、证书列表排序，换证不改变位置。"""
     from .library_manage import PERSON_SCANS
-    titles = {row['scans'][key]: ('身份证' if key == '身份证（正反面）' else key)
+    titles = {row['scans'][key]: ('身份证' if key in credentials.ID_SIDES else key)
               for key in PERSON_SCANS if key in row['scans']}
     for cert in row['certificates']:
         if cert.get('扫描件'):

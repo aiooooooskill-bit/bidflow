@@ -73,6 +73,13 @@
 .bf-subject-item .bf-lib-subject-item { flex:1; min-width:0 }
 .bf-subject-item .bf-link { flex:none }
 .bf-rep-table th { width:28% }
+.bf-id-sides { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:14px }
+.bf-id-side { gap:6px; padding:14px }
+.bf-id-side > :is(img,.bf-empty) { width:100%; height:128px; object-fit:contain; margin-top:auto }
+.bf-id-side > .bf-empty { display:grid; place-items:center; border-radius:8px }
+.bf-id-side > .bf-row { justify-content:center; gap:20px }
+.bf-person-id { gap:0 }
+.bf-person-id b { font-weight:500 }
 .bf-scan-row { padding:8px 0; border-bottom:.5px solid var(--bf-rule) }
 .bf-lib-qual-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(236px,100%),1fr)); gap:14px }
 .bf-lib-qual-card { gap:8px; padding:12px; font-size:13px }
@@ -112,6 +119,17 @@
 .bf-lib-review-grid + .bf-row,.bf-lib-review-grid ~ .bf-row:last-child { padding-top:12px; border-top:.5px solid var(--bf-rule) }
 .bf-lib-reader { padding:12px; gap:10px; position:sticky; top:0; align-self:start }
 .bf-lib-original { display:flex; flex-direction:column; min-width:0; height:clamp(300px,58vh,720px) }
+.bf-id-review { grid-template-columns:minmax(0,1.14fr) minmax(0,1fr) }
+.bf-id-review .bf-lib-evidence { grid-template-columns:90px minmax(0,1.5fr) minmax(0,1fr); padding:9px 10px; align-items:start }
+.bf-id-review .bf-lib-evidence > span:first-child { font-weight:500 }
+.bf-id-fields { gap:0 }
+.bf-id-fields > div { border-top:.5px solid var(--bf-rule); border-radius:0 }
+.bf-id-cite { overflow-wrap:anywhere }
+.bf-id-originals { position:sticky; top:0; align-self:start }
+.bf-id-originals .bf-lib-reader { position:static; align-self:stretch; gap:6px; padding:10px }
+.bf-id-originals .bf-lib-reader[aria-current=true] { box-shadow:0 0 0 1px var(--bf-link) }
+.bf-id-originals .bf-lib-original { height:auto; aspect-ratio:1.66; max-height:36vh }
+.bf-id-originals .bf-lib-reader:only-child .bf-lib-original { height:clamp(340px,62vh,760px); aspect-ratio:auto; max-height:none }
 .bf-lib-reader mark { background:var(--bf-amber); color:var(--bf-warning) }
 .bf-lib-reader mark + .bf-link { margin-left:8px }
 .bf-lib-review input[type=number] { width:64px }
@@ -140,10 +158,10 @@
 .bf-scan-overlay mark { position:absolute; background:rgba(255,202,54,.36); outline:1px solid var(--bf-warning); border-radius:2px }
 @container bf-project (max-width:930px) {
   .bf-lib-review-grid { grid-template-columns:minmax(0,1fr) }
-  .bf-lib-reader { position:static }
+  .bf-lib-reader,.bf-id-originals { position:static }
 }
 @container bf-project (max-width:540px) {
-  .bf-lib-evidence { grid-template-columns:minmax(0,1fr) auto auto }
+  .bf-lib-evidence,.bf-id-review .bf-lib-evidence { grid-template-columns:minmax(0,1fr) auto auto }
   .bf-lib-evidence > [aria-invalid] { grid-column:1/-1; grid-row:2 }
   .bf-lib-evidence small { grid-column:1/-1 }
 }
@@ -163,11 +181,14 @@
 .bf-credential.bf-side-card { padding:18px 20px; gap:0 }
 .bf-credential.bf-side-card > :not(.bf-profile-row) { margin-bottom:8px }
 .bf-credential.bf-side-card > :last-child { margin-bottom:0 }
-.bf-profile-row { display:grid; grid-template-columns:minmax(128px,22%) minmax(0,1fr) 86px; align-items:start; gap:12px;
+.bf-profile-row { display:grid; grid-template-columns:minmax(128px,22%) minmax(0,1fr) 110px; align-items:start; gap:12px;
   padding:11px 0; border-top:.5px solid var(--bf-rule); white-space:pre-wrap }
 .bf-change-row { grid-template-columns:1fr 2fr 1.7fr auto }
 .bf-profile-row.bf-muted { padding-block:8px; border-top:0 }
 .bf-profile-row > b { font-weight:500 }
+.bf-new-subject { align-items:center; padding-block:8px }
+.bf-new-subject > .bf-input { grid-column:2/-1 }
+.bf-profile-quick { padding-top:12px; border-top:.5px solid var(--bf-rule) }
 .bf-profile-edit { grid-column:2/-1; display:grid; gap:8px }
 .bf-profile-edit textarea.bf-input { min-height:70px; resize:vertical }
 .bf-contact { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px }
@@ -177,5 +198,5 @@
   .bf-profile-row > span { grid-column:1/-1 }
   .bf-profile-row > .bf-row:last-child { grid-area:1/2 }
   .bf-profile-row.bf-muted { display:none }
-  .bf-profile-edit { grid-column:1/-1 }
+  .bf-profile-edit,.bf-new-subject > .bf-input { grid-column:1/-1 }
 }

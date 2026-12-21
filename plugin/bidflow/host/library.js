@@ -11,7 +11,7 @@ import { failure } from './projects.js';
 const operations = new Set([
   'reviewRead', 'reviewSave', 'recognizeStart', 'caseOrder', 'invoiceSave', 'invoiceDelete', 'caseLinks',
   'subjectDelete', 'documentDelete', 'profileFieldDelete', 'personScanDelete', 'legalDelete',
-  'snapshot', 'module', 'profileSave', 'subjectAdd', 'licenseDecide', 'representativeSave', 'agentDelete', 'moduleSave', 'moduleDelete', 'moduleGroupDelete', 'moduleImport',
+  'snapshot', 'module', 'profileSave', 'subjectCreate', 'subjectAdd', 'licenseDecide', 'representativeSave', 'agentDelete', 'moduleSave', 'moduleDelete', 'moduleGroupDelete', 'moduleImport',
   'assignOwner', 'subjectChoices', 'documentSave', 'rosterPreview', 'rosterImport', 'personSave', 'personDelete', 'caseSave', 'caseDelete',
 ]);
 const uploadToken = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu;

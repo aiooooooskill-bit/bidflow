@@ -12,6 +12,7 @@ LICENSE = '营业执照'
 BANK = '开户许可证 / 基本存款账户信息'
 BANK_FIELDS = {'户名': '户名', '银行账号': '账号', '开户银行': '开户银行'}
 LEGAL, AGENT = '法定代表人', '授权代表'
+ID_SIDES = ('身份证正面', '身份证反面')
 CONTACT = ('职务', '手机', '邮箱')
 PERSON_FIELDS = {role + suffix for role in (LEGAL, AGENT) for suffix in ('', '身份证号', '性别', '年龄', *CONTACT)}
 EXTERNAL = (PERSON_FIELDS - {LEGAL, LEGAL + '职务'}) | BANK_FIELDS.keys()
@@ -23,8 +24,8 @@ class CheckDate(NamedTuple):
     by_today: bool
 
     def expired(self, until):
-        # 识别字段和核对日均为 ISO 日期，有效期包含最后一天。
-        return bool(until and until < self.day)
+        # 明确标为长期的身份证没有截止日，日期有效期包含最后一天。
+        return bool(until and until != '长期' and until < self.day)
 
     @property
     def warning(self):
@@ -96,15 +97,22 @@ def differences(path, result, *, replacing):
             for k in license_fields() if (replacing or old.get(k)) and old.get(k, '') != new[k]]
 
 
-def _create(name):
-    from .library_manage import _frontmatter
-    name = component(name)
+def create_subject(fields, *, source='手填'):
+    from .library_manage import _frontmatter, _save_profile
+    if not fields.get('投标人名称'):
+        raise ValueError('请填写投标人名称。')
+    name = component(fields['投标人名称'])
     if library.subject_for(name):
         raise ValueError('资料库已有同名主体，请在该主体下换照。')
     path = library_path('投标主体', uuid4().hex + '.md')
-    header = {'来源': LICENSE, '更新': date.today().isoformat()}
+    header = {'来源': source, '更新': date.today().isoformat()}
     atomic_file(path, text=_frontmatter(header, f'# {name}\n\n## 基本信息\n\n- 投标人名称：{name}\n', record=False))
-    return path
+    try:
+        _save_profile({'subject': name, 'fields': {k: v for k, v in fields.items() if v}})
+    except (ValueError, OSError):
+        path.unlink(missing_ok=True)
+        raise
+    return {'subject': name, 'owner': library.subject_id(path)}
 
 
 def save_qualification(entries, file, *, choice=None):
@@ -119,21 +127,29 @@ def save_qualification(entries, file, *, choice=None):
             raise ValueError('请上传营业执照。')
         write_json(index, entries)
         return
+    if row.get('draft') == '建档' and result['status'] != rec.HUMAN:
+        result['status'] = rec.PENDING
     if not library.recognized(result):
         row.pop('comparison', None)
         write_json(index, entries)
         return
     new = values(result)
-    created = None
     old_text = None
     replaced = None
     if row.get('draft') == '建档':
-        name = new.get('投标人名称')
-        if not name or '□' in name:
-            raise ValueError('未识别出完整的投标人名称，请核对执照后重传。')
-        created = _create(name)
-        row.update(owner=library.subject_id(created))
+        fields = {key: new[key] for key in license_fields()}
+        fields.update({k: v for k, v in row.pop('manual').items() if v})
+        if '□' in fields['投标人名称']:
+            raise ValueError('请核对并填全投标人名称。')
+        created = create_subject(fields, source=LICENSE)
+        row.update(owner=created['owner'])
         row.pop('draft')
+        try:
+            write_json(index, entries)
+        except OSError:
+            library_path(*created['owner'].split('/')).unlink(missing_ok=True)
+            raise
+        return
     try:
         owner = row['owner']
         subject = library.owners()[owner]['name']
@@ -173,9 +189,7 @@ def save_qualification(entries, file, *, choice=None):
         _save_profile({'subject': subject, 'fields': apply})
         write_json(index, entries)
     except (ValueError, OSError):
-        if created:
-            created.unlink(missing_ok=True)
-        elif old_text is not None:
+        if old_text is not None:
             atomic_file(path, text=old_text)
         raise
     if replaced:
@@ -218,24 +232,35 @@ def legal_for(owner, rows):
     return next((r for r in rows.values() if r['owner'] == owner and r['role'] == LEGAL), None)
 
 
-def check_id_pages(result, form):
-    if sum(item['count'] for item in result['files']) != (1 if form.get('samePage') is True else 2):
-        raise ValueError('请上传身份证正反面共两页，合在同一页时请勾选“正反面在同一页”并上传一页。')
-
-
-def id_details(number):
-    if not re.fullmatch(r'[1-9][0-9]{16}[0-9Xx]', number):
-        return {}
-    weights = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
-    if '10X98765432'[sum(int(n) * w for n, w in zip(number, weights)) % 11] != number[-1].upper():
-        return {}
-    try:
-        birth = date.fromisoformat(number[6:14])
-    except ValueError:
-        return {}
-    if birth > date.today():
-        return {}
-    return {'性别': '男' if int(number[16]) % 2 else '女', '出生日期': birth.isoformat()}
+def id_card(original, scans, uploads, sources, *, same_image, remove=None):
+    from . import intake, library_manage as manage
+    front, back = ID_SIDES
+    files = {item['side']: item for item in original['files']} if original else {}
+    if remove:
+        if remove not in files:
+            raise ValueError('找不到要删除的身份证原件。')
+        del files[remove]
+    for side, token in scans.items():
+        if side not in ID_SIDES:
+            raise ValueError('请分别指定身份证正面、反面。')
+        src = manage._attachment(token, uploads)
+        if rec.page_count(src) != 1:
+            raise ValueError('身份证每面只能上传一张图片或单页 PDF。')
+        file = uuid4().hex + src.suffix.lower()
+        sources[file] = src
+        files[side] = dict(file=file, name=src.name, count=1, side=side)
+    if same_image and back in files:
+        raise ValueError('合图只用正面栏，请先删除反面。')
+    result = intake._new_recognition([files[side] for side in ID_SIDES if side in files])
+    slots = rec.rules('人员证件')['slots']
+    if any(slots.get(side) != ['身份证件'] for side in ID_SIDES):
+        raise ValueError('请在资料类型中配置身份证正面、身份证反面。')
+    result.update(slot='身份证', expected=slots[front], sameImage=same_image)
+    if front not in files:
+        result['status'] = '待上传正面'
+    elif not same_image and back not in files:
+        result['status'] = '待上传反面'
+    return result
 
 
 def representative(form, uploads):
@@ -261,33 +286,34 @@ def representative(form, uploads):
     if 'contact' in form:
         contact = manage._mapping(form['contact'])
         row['contact'] = {k: manage._text(contact.get(k, ''), limit=200) for k in CONTACT}
-    jobs = []
     original = row.get('recognition')
-    if form.get('uploads'):
-        files = []
-        for token in form['uploads']:
-            src = manage._attachment(token, uploads)
-            files.append((uuid4().hex + src.suffix.lower(), src))
-        result = intake.pending(files)
-        check_id_pages(result, form)
-        if original and original['version'] != form.get('version'):
-            raise ValueError('证件已更新，请刷新后重传。')
-        row['recognition'] = result
-        result['representative'] = folder
-        jobs.append(intake.job('人员证件', result, key))
-    elif not original:
-        raise ValueError('请上传身份证正反面。')
+    if original and original['version'] != form.get('version'):
+        raise ValueError('证件已更新，请刷新后重传。')
+    index = library_path(folder, '_信息.json')
+    scans = manage._mapping(form.get('scans', {}))
+    remove = form.get('removeSide')
+    if not scans and not remove and 'sameImage' not in form:
+        if not original or 'contact' not in form:
+            raise ValueError('请分别上传身份证正面、反面。')
+        write_json(index, rows)
+        return {'id': key, 'jobs': []}
+    if not original and not scans:
+        raise ValueError('请上传身份证原件。')
+    sources = {}
+    same_image = form.get('sameImage', original and original['sameImage']) is True
+    result = id_card(original, scans, uploads, sources, same_image=same_image, remove=remove)
+    result['representative'] = folder
+    row['recognition'] = result
+    discarded = [f for f in original['files'] if f not in result['files']] if original else []
     try:
-        if jobs:
-            for file, src in files:
-                atomic_file(library_path(folder, file), source=src)
-        write_json(library_path(folder, '_信息.json'), rows)
-    except OSError:
-        if jobs:
-            discard_files(folder, result['files'])
+        for file, src in sources.items():
+            atomic_file(library_path(folder, file), source=src)
+        manage._delete_files(manage._originals((folder,), discarded), {index: rows})
+    except (ValueError, OSError):
+        for file in sources:
+            library_path(folder, file).unlink(missing_ok=True)
         raise
-    if original and jobs:
-        discard_files(folder, original['files'])
+    jobs = [intake.job('人员证件', result, key)] if result['status'] == '识别中' else []
     return {'id': key, 'jobs': jobs}
 
 
@@ -309,7 +335,9 @@ def person_info(row, license_data=None, *, check=None):
     expires = fields.get('有效期至')
     folder = REPRESENTATIVE_FOLDERS[row['role']]
     warning = ''
-    if not library.recognized(result) or result.get('type') != '身份证件' or not rec.matches_schema('人员证件', result):
+    if result['status'].startswith('待上传'):
+        warning = result['status']
+    elif not library.recognized(result) or result.get('type') != '身份证件' or not rec.matches_schema('人员证件', result):
         warning = '身份证件尚未确认'
     elif row['role'] == LEGAL and name and rec.norm(name) != rec.norm(license_data.get(LEGAL, '')):
         warning = '身份证姓名与营业执照不一致' if license_data.get(LEGAL) else '缺少已确认的营业执照姓名'
@@ -317,7 +345,7 @@ def person_info(row, license_data=None, *, check=None):
         warning = '请核对身份证姓名与持证人'
     elif row['role'] == AGENT and check is not None and check.expired(expires):
         warning = '身份证 · ' + check.warning
-    elif row['role'] == AGENT and check is None and expires and expires < date.today().isoformat():
+    elif row['role'] == AGENT and check is None and CheckDate(date.today().isoformat(), True).expired(expires):
         # 资料库独立名单只看今天。
         warning = '身份证已过期'
     elif any(not library_path(folder, f['file']).is_file() for f in result['files']):
@@ -328,9 +356,7 @@ def person_info(row, license_data=None, *, check=None):
 
 def representative_view(row, license_data=None):
     info = person_info(row, license_data)
-    fields = values(row['recognition'])
-    details = id_details(fields.get('公民身份号码', '')) if info['name'] else {}
-    return {**row, **info, 'details': details}
+    return {**row, **info}
 
 
 SELF_SIGN = '不委托'
@@ -404,11 +430,12 @@ def project_profile(pr, *, bid_date=None):
         out[role] = fields['姓名']
         if number := fields.get('公民身份号码'):
             out[role + '身份证号'] = number
-            if details := id_details(number):
-                birth = date.fromisoformat(details['出生日期'])
-                age = day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day))
-                out[role + '性别'] = details['性别']
-                out[role + '年龄'] = str(age)
+        if gender := fields.get('性别'):
+            out[role + '性别'] = gender
+        if birthday := fields.get('出生'):
+            birth = date.fromisoformat(birthday)
+            age = day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day))
+            out[role + '年龄'] = str(age)
         for key, value in row['contact'].items():
             if value:
                 out[role + key] = value

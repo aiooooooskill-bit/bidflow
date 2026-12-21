@@ -187,6 +187,9 @@ def extract_task(kind, names, pages, *, expected=None, slot=None):
     if expected:
         label = f'{slot}，预期类型：' if slot else ''
         hint = f'上传栏位：{label}{"或".join(expected)}。仅作提示，以原文判定一个类型。'
+    if expected == ['身份证件']:
+        hint += ('第 1 页同时包含正反面。' if len(pages) == 1 else
+                 '第 1 页为身份证正面（人像面），第 2 页为反面（国徽面）。')
     fields = anchor_names(schema) + schema['proofs']
     scoped = ''.join(f'仅当类型为“{"或".join(typ)}”时，字段对象还必须包含“{name}”。'
                      for name, typ in schema['only'].items())
@@ -293,6 +296,34 @@ def check_row(row, pages, mode, *, manual, required):
     return ''
 
 
+def field_mode(schema, category, row):
+    if category == '身份证件' and row['name'] == '有效期至' and row['value'] == '长期':
+        return '原文'
+    return schema['fields'][row['name']]
+
+
+def _verify_id(fields):
+    number = fields['公民身份号码']
+    code = norm(number['value']).upper()
+    weights = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+    if not code:
+        return number['reason']
+    if (not re.fullmatch(r'[1-9][0-9]{16}[0-9X]', code)
+            or '10X98765432'[sum(int(n) * w for n, w in zip(code, weights)) % 11] != code[-1]):
+        number['reason'] = '身份证号校验未通过'
+        return number['reason']
+    problems = []
+    for key, expected in [('性别', '男' if int(code[16]) % 2 else '女'),
+                          ('出生', f'{code[6:10]}-{code[10:12]}-{code[12:14]}')]:
+        row = fields[key]
+        if not row['value']:
+            problems.append(key + '缺失，无法校验')
+        elif norm(row['value']) != expected:
+            row['reason'] = '与身份证号不一致，请核对'
+            problems.append(key + row['reason'])
+    return ' · '.join(problems)
+
+
 def verify(kind, result, pages, *, identity, manual=False):
     schema = rules(kind)
     if result['type'] not in schema['types']:
@@ -308,12 +339,21 @@ def verify(kind, result, pages, *, identity, manual=False):
         raise ValueError('字段分组与知识页不一致。')
     for group, mode in (('anchors', None), ('extra', '原文'), ('keys', '页码')):
         for row in result.get(group, []):
-            check = mode or schema['fields'][row['name']]
+            check = mode or field_mode(schema, result['type'], row)
             if not case and group == 'anchors' and check == '原文':
                 check = '原文锚点'
             required = group != 'anchors' or row['name'] in schema['required']
             row['reason'] = check_row(row, numbered, check, manual=manual, required=required)
     by_name = {r['name']: r for r in result['anchors']}
+    if result['type'] == '身份证件':
+        if len(numbered) == 2:
+            for name, row in by_name.items():
+                side = 2 if name in ('签发机关', '有效期自', '有效期至') else 1
+                if row['page'] and row['page'] != side and row['value']:
+                    row['reason'] = '请核对身份证' + ('正面' if side == 1 else '反面') + '的原文。'
+        result['idIssue'] = _verify_id(by_name)
+    else:
+        result.pop('idIssue', None)
     key = schema['identity']
     result['identity'] = key
     if key:
@@ -396,7 +436,7 @@ def extract_check(kind, pages, answer, *, identity, retry=False, expected=None):
         result['extra'] = [row(k, v) for k, v in data['关键属性'].items()]
     if not retry:
         for item in result['anchors']:
-            mode = schema['fields'][item['name']]
+            mode = field_mode(schema, result['type'], item)
             if mode not in ('日期', '金额') or not item['value']:
                 continue
             try:

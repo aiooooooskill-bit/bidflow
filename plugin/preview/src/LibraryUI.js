@@ -5,7 +5,9 @@ export const excelAccept = '.xlsx';
 export const imageAccept = '.png,.jpg,.jpeg,.gif,.bmp';
 export const scanAccept = imageAccept + ',.pdf';
 export const personFields = ['姓名', '性别', '出生年月', '从业年限', '学历', '毕业学校', '毕业年份', '专业', '职称', '职务'];
-export const personScans = ['身份证（正反面）', '学历证书', '职称证书', '社保证明'];
+export const idSides = ['身份证正面', '身份证反面'];
+export const sideLabels = ['正面（人像面）', '反面（国徽面）'];
+export const personScans = [ '学历证书', '职称证书', '社保证明'];
 export const clean = value => typeof value === 'string' ? value.replace(/\bU\d{4,}\b/gu, '') : value;
 export const matches = (query, ...values) => clean(values.filter(Boolean).join(' ')).toLocaleLowerCase()
   .includes(query.trim().toLocaleLowerCase());

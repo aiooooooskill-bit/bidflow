@@ -74,6 +74,8 @@ def document(form, uploads, *, create=False):
     result = pending([(file, src)])
     stored.pop(old, None)
     stored[file] = dict(id=mid, title=title, sample=False, owner=owner, binding=uuid4().hex, recognition=result)
+    if create:
+        stored[file]['manual'] = form['fields']
     if draft:
         stored[file]['draft'] = draft
         if replaces:
@@ -198,9 +200,7 @@ def fill_person(row, file, result):
     fields = row['fields']
     updates = {}
     if kind == '身份证件':
-        details = credentials.id_details(values.get('公民身份号码', ''))
-        if details:
-            updates = {'性别': details['性别'], '出生年月': details['出生日期'][:7]}
+        updates = {'性别': values.get('性别'), '出生年月': values.get('出生', '')[:7]}
     elif kind == '学历 / 学位证书':
         updates = {key: values.get(key) for key in ('学历', '毕业学校', '专业')}
         updates['毕业年份'] = values.get('毕业日期', '')[:4]
@@ -234,6 +234,8 @@ def people(owner, available):
     for row in rows:
         for file, doc in row['documents'].items():
             fill_certificate(row, file, doc['type'], credentials.values(doc))
+        # 项目补填只用人员与证书值，证件原文和身份证字段留在资料库。
+        del row['documents'], row['scans']
         row['cases'] = [c for c in row['cases'] if c in ids]
     return rows
 
@@ -373,6 +375,8 @@ def target(form):
         result = row.get('recognition')
         original = credentials.values(result) if result and library.recognized(result) else None
         def save():
+            if row.get('draft') == '建档' and form.get('useLicenseName') is True and result['status'] == rec.HUMAN:
+                row['manual'].pop('投标人名称', None)
             if kind == '资质' and result.get('anchors') and credentials.values(result) != original:
                 credentials.save_qualification(entries, file)
             else:
@@ -430,10 +434,12 @@ def start(form):
         write_json(index, entries)
     else:
         result, base, save, expected = target(form)
+        if result['status'].startswith('待上传'):
+            raise ValueError(result['status'])
         if 'anchors' in result:
             raise ValueError('已识别的资料请使用重新核对。')
         fresh = _new_recognition(result['files'])
-        for key in ('slot', 'expected', 'representative'):
+        for key in ('slot', 'expected', 'representative', 'sameImage'):
             if key in result:
                 fresh[key] = result[key]
         result.clear()
@@ -487,6 +493,8 @@ def check(form):
 
 def review_read(form):
     result, base, _, _ = target(form)
+    if not result.get('anchors'):
+        raise ValueError('请先完成识别。')
     schema = rec.rules(form['kind'])
     return {'types': schema['types'], 'fields': schema['fields'], 'only': schema['only'],
             'pages': read_pages(result['files'], base)}
@@ -495,9 +503,9 @@ def review_read(form):
 def review_save(form):
     result, base, save, expected = target(form)
     kind = form['kind']
-    pages = read_pages(result['files'], base)
     if not result.get('anchors'):
         raise ValueError('请先完成识别。')
+    pages = read_pages(result['files'], base)
     changes = form.get('changes')
     if changes is not None:
         result['type'] = changes['type']
@@ -531,9 +539,9 @@ def review_save(form):
     if changes is not None:
         if (kind == '业绩' or result['reason'] or any(r['reason'] for r in result['anchors'] + result.get('extra', []))) and form.get('adopt') is not True:
             raise ValueError('请先勾选采纳。')
-        modes = rec.rules(kind)['fields']
+        schema = rec.rules(kind)
         for row in result['anchors']:
-            mode = modes[row['name']]
+            mode = rec.field_mode(schema, result['type'], row)
             if row['value']:
                 row['value'] = rec.normalized(row['value'], mode)
         for key in result.get('keys', []):
