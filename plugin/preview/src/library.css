@@ -202,3 +202,50 @@
   .bf-profile-row.bf-muted { display:none }
   .bf-profile-edit,.bf-new-subject > .bf-input { grid-column:1/-1 }
 }
+
+/* 财务原表与原件并排核对 */
+.bf-lib-content .bf-fin { gap:12px }
+.bf-fin-fields { align-items:flex-end }
+.bf-fin-page,.bf-lib-content .bf-lib-fin-table .bf-pill { white-space:nowrap }
+.bf-lib-fin-table td:nth-child(3) .bf-pill { display:flex; padding:0 5px }
+.bf-fin-fields .bf-grow { flex:1 0 auto }
+.bf-fin-grid .bf-scan-overlay mark { scroll-margin-block:72px }
+.bf-fin-fields .bf-labeled:first-child { width:86px }
+.bf-fin-fields .bf-labeled:nth-child(3) { flex:1 1 240px }
+.bf .bf-fin-fields .bf-input[aria-invalid=true] { background:var(--bf-amber); box-shadow:0 0 0 1px var(--bf-warning) }
+.bf-fin-fields .bf-med { padding:6px 0 }
+.bf-fin-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(152px,1fr)); align-items:start; gap:8px }
+.bf-fin-strip .bf-card { padding:9px 12px; display:flex; flex-direction:column; align-items:flex-start; font-size:12px; gap:1px }
+.bf .bf-fin-strip strong,.bf .bf-fin-strip strong .bf-link { font-size:13px; font-weight:600; color:var(--bf-text) }
+.bf-fin-ok { color:var(--bf-green) }
+.bf-fin-tools,.bf-fin-picker,.bf-fin-cell,.bf-fin-checks { font-size:13px }
+.bf-fin-tools input[type=search] { width:154px }
+.bf-fin-picker { padding:10px }
+.bf-fin-grid { grid-template-columns:minmax(0,1.45fr) minmax(380px,1fr); align-items:start; gap:14px }
+.bf-fin-grid > div { min-width:0 }
+.bf-fin-source { position:sticky; top:8px }
+.bf-fin-grid .bf-lib-reader { position:static; align-self:stretch; padding:9px }
+.bf-fin-grid .bf-lib-original { height:clamp(220px,31vh,480px) }
+.bf-fin-scroll { overflow:auto; max-height:clamp(305px,45vh,720px) }
+.bf-fin-scroll .bf-fin-amounts { overflow:visible }
+.bf .bf-fin-amounts thead th { position:sticky; top:0; z-index:1; padding:9px 10px; white-space:nowrap }
+.bf-fin-amounts tbody tr { cursor:pointer }
+.bf-fin-amounts tbody tr:hover { background:var(--bf-quiet) }
+.bf .bf-fin-amounts tbody :is(th,td) { padding:6px 10px }
+.bf .bf-fin-amounts tbody .bf-link { color:inherit; font-size:13px; text-align:left }
+.bf .bf-fin-amounts .bf-fin-num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap }
+.bf .bf-fin-amounts .bf-fin-num .bf-link { display:block; width:100%; min-height:1lh; text-align:right; font-variant-numeric:tabular-nums }
+.bf .bf-fin-amounts .bf-fin-num .bf-link[aria-pressed=true] { text-decoration:underline; text-underline-offset:4px }
+.bf .bf-fin-amounts tbody tr[aria-current=true] > :first-child { box-shadow:inset 3px 0 var(--bf-link) }
+.bf .bf-fin-amounts .bf-fin-section th { background:var(--bf-header); font-weight:600 }
+.bf .bf-fin-amounts tbody tr.bf-fin-warn { background:var(--bf-amber) }
+.bf .bf-fin-amounts .bf-fin-num .bf-fin-doubt { font-weight:600; color:var(--bf-warning) }
+.bf-fin-amounts td:last-child { min-width:88px; max-width:180px; font-size:12px }
+.bf-fin-checks { padding:6px 0; font-size:12px }
+.bf-fin-cell { padding:12px; display:grid; gap:7px; font-variant-numeric:tabular-nums }
+.bf-fin-cell .bf-input { width:calc(100% - 50px) }
+.bf-fin-cell label { min-width:160px }
+@container bf-project (max-width:930px) {
+  .bf-fin-grid { grid-template-columns:minmax(0,1fr) }
+  .bf-fin-source { position:static }
+}

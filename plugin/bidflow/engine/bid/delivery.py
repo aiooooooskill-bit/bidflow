@@ -105,7 +105,7 @@ def _warnings(pr, scoped=None, *, check_names=False):
     personal = credentials.self_signed(pr)
     agent_warning = context['warnings'].get(credentials.AGENT)
     if scoped is None:
-        scoped = chapter_fills(pr, bodies, values, (), known_brackets(pr))
+        scoped = chapter_fills(pr, bodies, values, pr.read_json('out', 'blanks.json', default=[]), known_brackets(pr))
     for cid, chapter in scoped.items():
         title = chapters.get(cid, {}).get('title', cid)
         for pos in chapter.rejected:
@@ -203,7 +203,7 @@ def _review_page(pr, st):
     bad = {r['no'] for r in rows if r['result'] == '不满足'}
     scope = binding.Scope(pr)
     scoped = chapter_fills(pr, pr.read_json('out', 'chapters.json', default={}),
-                           build.bidder_info(pr), (), known_brackets(pr))
+                           build.bidder_info(pr), pr.read_json('out', 'blanks.json', default=[]), known_brackets(pr))
     warnings = _warnings(pr, scoped)
     flagged = {w['chapter'] for w in warnings if w['stage'] == 'review'}
     active = [{**g, 'remaining': [n for n in g['items'] if n in bad]} for g in actions

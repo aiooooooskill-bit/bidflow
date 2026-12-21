@@ -61,13 +61,14 @@ export function recognitionQueue(ctx, config, engine, lifetime) {
       answers.length = 0;
       const task = await engine.library('recognizeTask', { ...ref, pages }, {}, signal);
       if (task.page) { pages.push(task.page); continue; }
-      const stage = task.image ? '第 ' + (pages.length + 1) + ' 页转写' : '字段抽取';
+      const stage = task.stage ?? (task.image ? '第 ' + (pages.length + 1) + ' 页转写' : '字段抽取');
+      const image = task.image && { data: Buffer.from(task.image, 'base64'), mediaType: task.mediaType ?? 'image/jpeg' };
       let question = task.prompt;
       for (let attempt = 0; attempt < 2; attempt++) {
         signal.throwIfAborted();
         const timeout = AbortSignal.timeout(config.timeoutMs);
-        const { text, finish, reasoningChars } = await streamOnce(ctx, route, task.image && !attempt ? 4096 : 8192,
-          [question], AbortSignal.any([signal, timeout]), task.image);
+        const { text, finish, reasoningChars } = await streamOnce(ctx, route, task.max_tokens ?? (task.image && !attempt ? 4096 : 8192),
+          [question], AbortSignal.any([signal, timeout]), image);
         signal.throwIfAborted();
         answers.push({ stage, attempt: attempt + 1, finish: finish.kind, reasoningChars, answer: text });
         try {
@@ -82,7 +83,7 @@ export function recognitionQueue(ctx, config, engine, lifetime) {
           const message = reason(error);
           if (attempt) throw failure('engine-failed', stage + '重问后仍失败。' + message);
           retries.push({ stage, finish: finish.kind, reasoningChars, answerChars: text.trim().length });
-          question = task.image ? task.prompt + '\n上一轮转写失败。' + message :
+          question = task.image ? task.prompt + (task.stage ? '\n上一轮读表失败。' : '\n上一轮转写失败。') + message :
             (await engine.library('recognizeTask', { ...ref, pages }, {}, signal)).prompt +
               '\n上一轮校验失败。' + message + '请依照上面的要求重新作答，核对格式和原文依据。';
         }

@@ -53,7 +53,7 @@ async function readStream(ctx, { provider, model, effort }, maxTokens, parts, si
   signal.throwIfAborted();
   const messages = parts.map(text => ({ role: 'user', content: [{ type: 'text', text }] }));
   if (image) {
-    const attachment = await ctx.attachments.saveImage({ data: Buffer.from(image, 'base64'), mediaType: 'image/jpeg' });
+    const attachment = await ctx.attachments.saveImage(image);
     signal.throwIfAborted();
     messages[0].content.push({ type: 'image', attachment });
   }

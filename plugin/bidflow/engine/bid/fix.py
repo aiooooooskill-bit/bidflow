@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from . import credentials, placement, review as handling
+from . import credentials, finance_fill, placement, recognition, review as handling
 from .project import Project
 from .written import original_markers, placeholders
 from .wiki import rules as wiki_rules
@@ -35,8 +35,10 @@ def _template(pr: Project, c: dict) -> list[dict]:
 def _holes(body: str, known: set) -> list[str]:
     skip = set(BIDDER_FIELDS) | known | PROJECT_BIDDER_PLACEHOLDERS
     chapter = ChapterFill('', body, known=skip)
-    return list(dict.fromkeys(slot.field for slots in chapter.slots.values() for slot in slots
-                              if not slot.word and not slot.auto and slot.key == slot.field and len(slot.field) <= 30))
+    fields = dict.fromkeys(slot.field for slots in chapter.slots.values() for slot in slots
+                           if not slot.word and not slot.auto and slot.key == slot.field and len(slot.field) <= 30)
+    names = recognition.rules('财务')['bid_names'] if fields else {}
+    return [f for f in fields if not finance_fill.metric_name(recognition.norm(f).replace('*', ''), names)[0]]
 
 
 def holes_tasks(pr: Project):

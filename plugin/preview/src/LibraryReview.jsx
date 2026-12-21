@@ -41,8 +41,13 @@ export function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, d
     return false;
   });
   const current = pages?.[page-1];
-  const location = useMemo(() => quoteLocation(number,current,focus?.quote),
-    [number,current,focus]);
+  const location = useMemo(() => {
+    if (focus?.line != null && current?.boxes) {
+      const rect = current.boxes[focus.line-1];
+      return {page:number,text:'',boxes:rect ? [rect] : []};
+    }
+    return quoteLocation(number,current,focus?.quote);
+  },[number,current,focus?.line,focus?.quote]);
   useEffect(() => {
     const controller = new AbortController();
     reader.readLibrary(assetOf(kind,name,file.file,rec),controller.signal)
@@ -67,7 +72,7 @@ export function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, d
         <PreviewFile key={file.file} t={t} api={reader.api} lifetime={reader.lifetime}
           tab={{ ...source, name:file.name, protected:true, version:rec.version, stamp, location }} />)}
     </div>
-    {!detail && focus && <div className="bf-small"><b>{focus.name} · {side || '第 '+page+' 页'}</b>　<mark>{focus.quote}</mark>
+    {!detail && kind!=='财务' && focus && <div className="bf-small"><b>{focus.name} · {side || '第 '+page+' 页'}</b>　<mark>{focus.quote}</mark>
       {location.modelOnly && <span className="bf-warn">　系统识别未读到此处</span>}
       {back && link('返回核对项',back)}</div>}
   </aside>;

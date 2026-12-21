@@ -1,6 +1,7 @@
 import { MoreMenu } from './MoreMenu.jsx';
 import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useFillSave } from './useFillSave.js';
+import { FinanceCell, FinanceEvidence } from './FinanceFill.jsx';
 import { GateBar, gateAt } from './GateBar.jsx';
 import { OriginalPositions, originalRows } from './OriginalPositions.jsx';
 import { useOtherChoices, OtherChoices } from './SubjectControls.jsx';
@@ -346,13 +347,16 @@ function TableCellField({ ui, entry, label = '', ariaLabel, multiline, placehold
 
 function FillTable({ table, ui, empty, navigate, searching }) {
   const { t, disabled, choose } = ui;
-  const [expanded, setExpanded] = useState(false);
+  const financial = 'financeOff' in table;
+  const [expanded, setExpanded] = useState(financial);
+  const [selected, select] = useState('');
   const cases = table.kind === 'case';
   const rowPicker = rows => h(Fragment,null,link(t('fillCase'), () => choose([{ table, rows }]), { disabled }),
     ui.placement([{ table, rows }]));
   const columns = table.columns + Number(cases && !table.vertical);
   const longColumns = table.headers.map(header => longTableText.test(header));
   const show = visibleRows(table, expanded || searching);
+  const active = selected && tableSlots(show).find(slot => slot.finance && slot.id === selected);
   const renderedRows = show.map((row, i) => {
     if (row.number === null) return h('tr', { key: i, className: 'bf-fill-group-row' },
       h('th', { colSpan: columns }, clean(row.cells[0].text)));
@@ -361,7 +365,10 @@ function FillTable({ table, ui, empty, navigate, searching }) {
       return h('td', { key: column, className: multiline ? 'bf-fill-long-column' : undefined },
         cell.slots.length ? h(Fragment, null,
           cell.slots.some(slot => !slot.word) && cell.text !== '【' + cell.slots[0].field + '】' && part('', clean(cell.text)),
-          cell.slots.map(slot => h(TableCellField, { key: slot.id, ui, entry: { table, row, cell, column, slot },
+          cell.slots.map(slot => slot.finance ? h(FinanceCell, { key: slot.id, ui, table, slot,
+            label: t('fillCellAt', { row: row.number, column: column + 1, field: clean(slot.field) }),
+            selected: selected === slot.id, select: () => select(slot.id) })
+            : h(TableCellField, { key: slot.id, ui, entry: { table, row, cell, column, slot },
             label: cell.slots.length > 1 ? clean(slot.field) : '', multiline: multiline || longTableText.test(slot.field) }))
         ) : clean(cell.text));
     });
@@ -371,6 +378,12 @@ function FillTable({ table, ui, empty, navigate, searching }) {
   return card('bf-fill-table-card',
     el('div', 'bf-written-heading', heading('h2', clean(table.title + ' · ' + table.label)),
       part('', t('fillTableSize', { count: table.row_count, columns: table.columns })),
+      financial && !table.financeOff && part('', '点选单元格查看取数详情'),
+      financial && grow(),
+      financial && h('label', { className: 'bf-written-checkbox' },
+        h('input', { type: 'checkbox', role: 'switch', checked: ui.financeOff[table.id]?.off ?? table.financeOff,
+          disabled: ui.locked, onChange: event => { select(''); ui.toggleFinance(table, event.target.checked); } }),
+        '这张表不自动填', ui.financeOff[table.id] && !ui.locked && '（保存后生效）'),
       cases && table.vertical && rowPicker(table.rows),
       cases && empty && link(t('fillCasesEmpty'), () => navigate('library', undefined, { tab: 'cases', subject:ui.subject }))),
     el('div', 'bf-written-table-scroll', h('table', { className: 'bf-table bf-written-table bf-fill-table' },
@@ -379,6 +392,7 @@ function FillTable({ table, ui, empty, navigate, searching }) {
           className: longColumns[i] ? 'bf-fill-long-column' : undefined }, clean(name))),
         cases && !table.vertical && h('th', { scope: 'col', 'aria-label': t('fillCase') }))),
       h('tbody', null, renderedRows))),
+    active && h(FinanceEvidence, { ui, table, slot: active }),
     !searching && table.row_count > 3 && link(expanded ? t('收起') + ' ▴' : t('fillMoreRows', { count: table.row_count - 3 }) + ' ▾',
       () => setExpanded(value => !value), { 'aria-expanded': expanded }));
 }
@@ -624,7 +638,8 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
         const cell = { revision: table.revision, expected: { value: slot.value, blank: slot.blank },
           source: slot.placement?.paused ? null : slot.placement?.source, ...next[slot.id], ...edit };
         if (!cell.value) cell.source = null;
-        if (canRevert && cell.value === slot.value && cell.blank === slot.blank
+        if (canRevert && !(slot.finance && !slot.finance.manual && edit.value)
+            && cell.value === slot.value && cell.blank === slot.blank
             && (cell.source ?? null) === (slot.placement?.source ?? null)) delete next[slot.id];
         else next[slot.id] = cell;
       }
@@ -776,7 +791,7 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
         .map(rowPerson).filter(row => row.name?.trim() && !data.people.some(person => person.name === row.name.trim())),
     ] : [];
     return { values: fields, expected, undo: edits.undo, allBlank: mode === 'blank', store, people,
-      tableEdits: edits.tableEdits, originalEdits: edits.originalEdits,
+      tableEdits: edits.tableEdits, financeOff: edits.financeOff, originalEdits: edits.originalEdits,
       rolePeople: Object.fromEntries(Object.entries(edits.roleEdits).map(([role, edit]) => [role,
         edit.remove ? { remove: true } : { ...personDraft(role), source: edit.placement?.source }])) };
   }
@@ -827,6 +842,16 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
 
   const showRoles = moreRoles || searching ? roles : roles.slice(0, 3);
   const tableUI = { t, subject:data.bidder?.name, placement:tablePlacement, edits: tableEdits, disabled, navigate, emptyPeople: !data.people.length,
+    locked, financeOff: draftSave.edits.financeOff,
+    toggleFinance(table, off) {
+      draftSave.edit(old => {
+        const financeOff = { ...old.financeOff };
+        if (off === table.financeOff) delete financeOff[table.id];
+        else financeOff[table.id] = { revision: table.revision, off };
+        return { ...old, financeOff };
+      });
+      if (active) void draftSave.save('auto');
+    },
     choose: sources => setPeopleModal({ kind: sources[0].table.kind, sources }),
     update: (table, slot, edit) => updateCells(table, [[slot, edit]]),
     aiResume: aiTableResume, drafted: tableDrafts, storePerson: storeTablePerson,
@@ -927,7 +952,8 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
               h('summary', { className: 'bf-written-heading' }, heading('h2', clean(chapter.title)),
                 part('', chapter.rows.length + ' 个字段')),
               el('div', 'bf-written-fields bf-fields-two', chapter.rows.map(row => control(row, {},
-                row.group === '投标日期' ? part(' · ', t('fillProjectOnly')) :
+                row.finance ? part(' · ', Object.hasOwn(values, row.field) ? '手填' : row.finance.reason ||
+                  (row.finance.manual ? '手填' : '财务报表')) : row.group === '投标日期' ? part(' · ', t('fillProjectOnly')) :
                   row.from_library && el('span', 'bf-small bf-green', ' · ', t('fillFromLibrary')))))),
             chapter.tables.map(table => h(FillTable, { key: table.id + table.revision, table, ui: tableUI,
               empty: !data.cases?.length, navigate, searching })))),

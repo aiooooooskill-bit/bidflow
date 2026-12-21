@@ -14,7 +14,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
-from . import build, credentials, library, originals, watermark
+from . import build, credentials, finance_fill, library, originals, watermark
 from .fill_tables import ChapterFill, chapter_fills, table_blocks
 from .placement import TEAM
 from .project import Project, checked_path
@@ -39,6 +39,9 @@ def _field(par, instr: str, placeholder: str = '', *, run=None):
             el = OxmlElement('w:fldChar')
             el.set(qn('w:fldCharType'), kind)
             run._r.append(el)
+
+
+PRICE_NOTE = '请在 Word 中核对此处金额、报价或税率。'
 
 
 def _inline(par, text: str, pictures=None, stamp=None, width=15):
@@ -93,12 +96,14 @@ def _heading(doc, text: str, level: int):
 
 class Attachments:
     """模板原位、随表分节共用已核定的页。"""
-    def __init__(self, pr, chapter, refs, heading):
+    def __init__(self, pr, chapter, refs, heading, quote):
         self.pr = pr
         self.chapter = chapter
         self.refs = refs
         self.heading = heading
+        self.quote = quote
         self.positions = {}
+        self.comments = {}
         self.by_table = {}
         self.team = {}
 
@@ -115,11 +120,22 @@ class Attachments:
             group.setdefault(item['person'], []).append(choice)
         return '\n' + marker + '\n'
 
+    def annotate(self, slot, raw):
+        if slot.word == 'price' and self.quote:
+            return raw  # 报价章节仍由 quote_cell 处理整格和原模板格式。
+        key = f'comment{len(self.comments)}'
+        self.comments[key] = slot.value, finance_fill.comment(slot.finance) if slot.finance else PRICE_NOTE
+        return '\x00' + key + '\x00'
+
     def images(self, choice):
         item = self.chapter.materials[choice['id']]
         return originals.images(self.pr, item, choice['pages'], choice['invoice'])
 
     def inline(self, key, par, width):
+        if key in self.comments:
+            value, note = self.comments[key]
+            par.part.document.add_comment(par.add_run(value), note, author='bidflow', initials='b')
+            return
         pos = self.positions[key]
         images = [img for x in pos['selected'] for img in self.images(x)]
         self.refs.add(par, self.heading, images, 0, width)
@@ -223,7 +239,8 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
                         _picture(doc, (path, number), stamp)
             i += 1
             continue
-        if pictures and (marker := re.fullmatch(r'\x00([^\x00]+)\x00', line.strip())):
+        if (pictures and (marker := re.fullmatch(r'\x00([^\x00]+)\x00', line.strip()))
+                and marker[1] in pictures.positions):
             pictures.section(doc, marker[1], depth + 1)
             i += 1
             continue
@@ -255,7 +272,7 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
                         extra = lines[stop].strip()
                         if extra:
                             slot = re.fullmatch(r'\x00([^\x00]+)\x00', extra)
-                            if not slot:
+                            if not slot or slot[1] not in pictures.positions:
                                 break
                             position = pictures.positions[slot[1]]
                             following.extend((x['id'], tuple(x['pages']), x['invoice']) for x in position['selected'])
@@ -408,7 +425,7 @@ def _annotate_blanks(doc, container, known=(), personal=False):
                 continue  # ③ 留空或缺件的原件已有专门批注。
             categories = {word_category(field) for field in fields}
             note = {'page': '请在 Word 排版后填写此处页码。', 'original': '请在 Word 中插入原件或证明材料。',
-                    'price': '请在 Word 中核对此处金额、报价或税率。'}
+                    'price': PRICE_NOTE}
             message = note.get(next(iter(categories))) if len(categories) == 1 else None
             doc.add_comment(par.runs, message or '请投标人核对并补填此处的待补信息。', author='bidflow', initials='b')
     for table in container.tables:
@@ -477,9 +494,9 @@ def _chapter_content(doc, pr, c, level, chapters, stamp, references=None, *, num
                 title = _MANUAL_NO.sub('', s['title']).strip() or s['title']
                 ai_sections.setdefault(title, []).append(s['blank'])
         chapter = chapters.get(c['id'])
-        pictures = Attachments(pr, chapter, refs, heading)
-        body = chapter.render(original=pictures.marker) if chapter else '【本章内容缺失】'
-        _markdown(doc, body, level, ai_sections, c['form'] == '报价', pr=pr, stamp=stamp, pictures=pictures)
+        pictures = Attachments(pr, chapter, refs, heading, c['form'] == '报价')
+        body = chapter.render(original=pictures.marker, annotate=pictures.annotate) if chapter else '【本章内容缺失】'
+        _markdown(doc, body, level, ai_sections, pictures.quote, pr=pr, stamp=stamp, pictures=pictures)
         for remaining in ai_sections.values():
             for blank in remaining:
                 _comment_ai(doc, heading, blank)

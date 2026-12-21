@@ -7,7 +7,7 @@ from decimal import Decimal
 from difflib import SequenceMatcher
 from uuid import uuid4
 
-from . import assemble, binding, build, credentials, engine, interpret, library, library_manage, paragraph_check, wiki
+from . import assemble, binding, build, credentials, engine, finance_fill, interpret, library, library_manage, paragraph_check, wiki
 from .binding import ROLE_PEOPLE
 from . import originals as original_docs, placement as original_positions
 from .fill_tables import CASE_AMOUNT, TABLE_FILLS, chapter_fills, table_blocks
@@ -151,12 +151,14 @@ def fill_page(pr, st):
     for cid, chapter in scoped.items():
         prose = [slot for slots in chapter.slots.values() for slot in slots
                  if not slot.auto and not slot.original and slot.key not in chapter.cells]
-        words = {slot.field: slot.word for slot in prose}
+        by_name = {slot.field: slot for slot in prose}
         for key, amount in Counter(slot.field for slot in prose).items():
+            slot = by_name[key]
             group = _group(key, roles, row_people)
             row = fields.setdefault(key, {'field': key, 'group': group, 'chapters': {}, 'count': 0,
-                                          'blank': key in blanks, 'word_only': bool(words[key]), 'word': words[key],
-                                          'value': '' if words[key] else values.get(key, ''),
+                                          'blank': key in blanks, 'word_only': bool(slot.word), 'word': slot.word,
+                                          'value': slot.value,
+                                          **({'category': 'finance', 'finance': slot.finance} if slot.finance else {}),
                                           'bound': build.from_library(key),
                                           'from_library': bool(build.from_library(key) and values.get(key)) or (
                                               group == '单位信息' and key not in stored and key in profile and profile[key] == values.get(key)),
@@ -238,6 +240,8 @@ def _save_cells(data, saved, edits, all_blank, scope):
         if 'value' in edit and slot['word']:
             raise ValueError('此单元格不可补填，请在 Word 中核对。')
         value = _fill_value(slot['field'], edit['value'], table_cell=True) if 'value' in edit else slot['value']
+        if slot.get('finance') and 'value' not in edit and edit.get('blank'):
+            value = ''
         blank = edit.get('blank', slot['blank'] and not value)
         if not isinstance(blank, bool) or value and blank:
             raise ValueError('表格填写或留空参数无效。')
@@ -260,7 +264,9 @@ def _save_cells(data, saved, edits, all_blank, scope):
         old_ref = (slot['placement'] or {}).get('source')
         value, blank, ref = updates.get(key, (slot['value'], slot['blank'], old_ref))
         blank = blank or (all_blank and not value and not old_ref)
-        if (value, blank, ref) == (slot['value'], slot['blank'], old_ref):
+        # 显式手填即使恰好等于当前报表值，也应保留。未编辑的计算值永不写入项目。
+        override = slot.get('finance') and value and not slot['finance'].get('manual') and 'value' in edits.get(key, {})
+        if not override and (value, blank, ref) == (slot['value'], slot['blank'], old_ref):
             continue
         if value or blank:
             next_saved[key] = {'revision': revision, 'value': value, 'blank': blank}
@@ -283,6 +289,19 @@ def save_fill(pr, st, form):
     incoming = library_manage._mapping(form.get('values', {}))
     expected = library_manage._mapping(form.get('expected', {}))
     saved_cells = pr.read_json(*TABLE_FILLS, default={})
+    switches = library_manage._mapping(form.get('financeOff', {}))
+    off = pr.read_json(*finance_fill.OFF, default={})
+    tables = {t['id']: t for t in data['tables'] if 'financeOff' in t}
+    for key, edit in switches.items():
+        table = tables.get(key)
+        edit = library_manage._mapping(edit)
+        if (not table or table['revision'] != edit.get('revision') or type(edit.get('off')) is not bool
+                or table['financeOff'] == edit['off']):
+            raise ValueError('财务表格已修改，请刷新后再保存。')
+        if edit['off']:
+            off[key] = table['revision']
+        else:
+            off.pop(key, None)
     scope = binding.Scope(pr)
     next_cells, cell_changes = _save_cells(data, saved_cells, form.get('tableEdits', {}), form.get('allBlank') is True, scope)
     original_edits = dict(library_manage._mapping(form.get('originalEdits', {})))
@@ -327,7 +346,8 @@ def save_fill(pr, st, form):
         for alias, key in build.BIDDER_ALIASES.items():
             if key in values and alias not in values:
                 next_values[alias] = values[key]
-        blanks.update(key for key, row in fields.items() if row['word_only'] or not next_values.get(key))
+        blanks.update(key for key, row in fields.items() if row['word_only'] or not next_values.get(key)
+                      and not (row.get('finance') and row['value'] and key not in incoming))
     role_people = pr.read_json(*ROLE_PEOPLE, default={})
     next_roles = dict(role_people)
     for role, entry in library_manage._mapping(form.get('rolePeople', {})).items():
@@ -372,16 +392,19 @@ def save_fill(pr, st, form):
         pr.write_json(positions, *original_positions.FILE)
     if next_cells != saved_cells:
         pr.write_json(next_cells, *TABLE_FILLS)
+    if switches:
+        pr.write_json(off, *finance_fill.OFF)
     proposed = pr.read_json(*PROPOSED, default={})
     remaining = {key: val for key, val in proposed.items() if key not in incoming and key not in blanks}
     if proposed != remaining:
         pr.write_json(remaining, *PROPOSED)
     if next_roles != role_people:
         pr.write_json(next_roles, *ROLE_PEOPLE)
-    if original_edits or changes or cell_changes or old_blanks != blanks or people or previous != values or proposed != remaining or next_roles != role_people:
+    if switches or original_edits or changes or cell_changes or old_blanks != blanks or people or previous != values or proposed != remaining or next_roles != role_people:
         interpret.record(pr, 'fill', '待补信息', {'留空': sorted(old_blanks)},
                          {'action': '保存补填', 'fields': changes, '留空': sorted(blanks),
-                          'cells': cell_changes, '原件位置': list(original_edits), '人员入库数': len(people), '更新的岗位': sorted(form.get('rolePeople', {}))})
+                          'cells': cell_changes, '财务表停填': {k: e['off'] for k, e in switches.items()},
+                          '原件位置': list(original_edits), '人员入库数': len(people), '更新的岗位': sorted(form.get('rolePeople', {}))})
         _touch(st)
     return {'saved': True}
 

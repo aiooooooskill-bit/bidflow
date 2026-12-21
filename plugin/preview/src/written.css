@@ -161,3 +161,17 @@
 .bf .bf-original-option .bf-row { margin:6px 0 0 20px; flex-wrap:wrap }
 .bf .bf-original-option input.bf-input { width:135px; height:28px }
 .bf-answer { white-space:pre-wrap }
+
+.bf .bf-fin-fill-cell { display:flex; align-items:center; gap:6px; border-radius:7px; padding-right:7px;
+  background:var(--bf-card); box-shadow:0 0 0 .5px var(--bf-input); font-variant-numeric:tabular-nums }
+.bf .bf-fin-fill-cell:has(.bf-green) { background:var(--bf-orgGreen); box-shadow:0 0 0 .5px var(--bf-written-prefill-ring) }
+.bf .bf-fin-fill-cell:is(:hover,:focus-within,.is-selected) { box-shadow:0 0 0 1.5px var(--bf-link) }
+.bf .bf-fin-fill-cell input:focus-visible { outline:none }
+.bf .bf-fin-fill-cell input.bf-written-input { background:transparent; box-shadow:none; font-size:13px; font-variant-numeric:inherit }
+.bf .bf-fin-fill-cell span { font-size:11px; white-space:nowrap }
+.bf .bf-fin-fill-detail { display:grid; gap:7px; border-radius:9px; padding:12px 14px; background:var(--bf-quiet);
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.bf .bf-fin-fill-line { display:grid; grid-template-columns:4.5em minmax(0,1fr); line-height:1.65 }
+.bf .bf-fin-fill-line > span:first-child { color:var(--bf-secondary) }
+.bf .bf-fin-fill-line .bf-link { justify-self:start; text-align:left; line-height:inherit; white-space:normal }
+.bf .bf-fin-fill-line .bf-link span { display:block }

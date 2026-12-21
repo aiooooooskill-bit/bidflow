@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-const empty = { values: {}, expected: {}, undo: [], tableEdits: {}, originalEdits: {}, roleEdits: {} };
+const empty = { values: {}, expected: {}, undo: [], tableEdits: {}, financeOff: {}, originalEdits: {}, roleEdits: {} };
 const hasKeys = object => Object.keys(object).length > 0;
 const dirty = edits => edits.undo.length > 0 || hasKeys(edits.values) || hasKeys(edits.tableEdits)
-  || hasKeys(edits.originalEdits) || hasKeys(edits.roleEdits);
+  || hasKeys(edits.financeOff) || hasKeys(edits.originalEdits) || hasKeys(edits.roleEdits);
 const conflict = /已(?:经)?(?:修改|变化|更改)[，,]\s*请刷新|\bexpected\b.*(?:不符|不匹配|mismatch)/iu;
 
 // 每次编辑都替换对应条目。仅移除快照中未被再次编辑的条目，保留其他字段的原始预期值。
@@ -25,6 +25,7 @@ function remaining(current, sent) {
     if (old) originalEdits[id] = { ...edit, expected: old.restore ? null : old.selected };
   }
   return { values, expected, tableEdits, originalEdits, roleEdits: changed(current.roleEdits, sent.roleEdits),
+    financeOff: changed(current.financeOff, sent.financeOff),
     undo: current.undo.filter(key => !sent.undo.includes(key)) };
 }
 

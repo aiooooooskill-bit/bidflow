@@ -12,7 +12,6 @@ LEDGER_TAG = re.compile(r'[^\S\n]*[\[【](R\d{3,}(?:\s*[,，、]\s*R\d{3,})*)[\]
 TABLE_SEPARATOR = re.compile(r'^\s*(?:\|\s*:?-{2,}:?\s*\||\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?)\s*$')
 BID_PRICE = re.compile(r'报[价價]|投标(?:单?价|金额)|总价|税[率额]')
 OFFER = re.compile(BID_PRICE.pattern + r'|金额|单价|合计价|合同价|服务价格|价税合计|成本价|含税合计')
-FINANCIAL = re.compile(r'^(?:总资产|流动资产|总负债|流动负债|营业收入|税前利润|税后利润|净利润|现金及现金等价物净增加额)$')
 ORIGINAL = re.compile(r'插入原件|证明材料|复印件|扫描件|印模')
 PAGE_NUMBER = re.compile(r'页码|页号|所在页|起止页')
 
@@ -40,7 +39,7 @@ def word_category(field, column=''):
         return 'page'
     if ORIGINAL.search(field):
         return 'original'
-    if OFFER.search(field) or FINANCIAL.fullmatch(field) or offer_column(column):
+    if OFFER.search(field) or offer_column(column):
         return 'price'
     return ''
 

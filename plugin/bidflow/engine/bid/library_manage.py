@@ -446,6 +446,10 @@ def _delete_module_group(form):
 
 def _document_row(path, kind, info):
     expires = info.get('expires', '')
+    if kind == '财务' and 'statements' in info.get('recognition', {}):
+        from .statements import indicators
+        schema = recognition.rules(kind)
+        info.update(main=schema['main'], metrics=indicators(schema, info['recognition']))
     if info.get('type') == credentials.LICENSE:
         term = credentials.values(info['recognition']).get('营业期限', '')
         end = re.split(r'至|到|[~～—]', term)[-1].strip()
@@ -983,7 +987,7 @@ def command(operation, form, uploads=None, output=None):
         'recognizeCheck': lambda: intake.check(form),
         'recognizeStop': lambda: intake.stop(form),
         'recognizeStart': lambda: intake.start(form),
-        'reviewSave': lambda: intake.review_save(form),
+        'reviewSave': lambda: intake.finance_save(form, uploads) if form.get('kind') == '财务' else intake.review_save(form),
         'caseOrder': lambda: intake.order(form),
         'invoiceSave': lambda: intake.invoice(form, uploads),
         'invoiceDelete': lambda: intake.invoice(form, {}, delete=True),

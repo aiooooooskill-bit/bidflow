@@ -332,13 +332,17 @@ def document_info(path, kind, stored=None, *, valid_owners=None):
         valid_owners = owners()
     info['status'] = rec.get('status', '未识别') if info.get('owner') in valid_owners else MISSING_OWNER
     if rec.get('anchors'):
+        if kind == '财务' and 'statements' not in rec:
+            from .statements import LEGACY
+            info.update(status='请重新识别', message=LEGACY)
+            return info
         from .recognition import matches_schema
         if not matches_schema(kind, rec):
             info.pop('recognition')
             info.pop('comparison', None)
             info.update(status='字段定义已变更，请替换原件', obsolete=True)
             return info
-        if not recognized(rec):
+        if kind != '财务' and not recognized(rec):
             return info
         fields = {r['name']: r['value'] for r in rec['anchors']}
         info.update(type=rec['type'], expires=fields.get('有效期至', ''), queried=fields.get('查询日期', ''),
@@ -380,7 +384,11 @@ def _catalog(include_pending):
         stored = json_file(d / '_信息.json', {}) if files else {}
         high = max((int(row['id'][1:]) for row in stored.values() if re.fullmatch(prefix + r'\d+', row.get('id', ''))),
                    default=0)
+        supplements = {item['file'] for row in stored.values() if prefix == 'F'
+                       for item in row.get('recognition', {}).get('files', [])[1:]}
         for f in files:
+            if f.name in supplements:
+                continue
             kind = '资质' if prefix == 'Q' else '财务'
             info = document_info(f, kind, stored, valid_owners=valid_owners)
             if info.get('draft'):

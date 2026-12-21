@@ -41,6 +41,7 @@ function ModuleList({ t, data, groups, group, go, preview, replace, removeGroup,
   const rows = all.filter(row => matches(query, row.title, row.usage, row.source));
   const emptyUsage = t('还没人填（填了资料选用会更准）');
   const sources = [...new Set(all.map(row => row.source).filter(Boolean))];
+  const years = [...new Set(data.finance.map(row => row.year).filter(Boolean))].sort().join('、');
   const pictures = ['营业执照', 'ISO9001', 'ISO27001'].map(title =>
     data.qualifications.find(row => row.title.startsWith(title))).filter(Boolean);
   for (const row of data.qualifications) {
@@ -86,7 +87,7 @@ function ModuleList({ t, data, groups, group, go, preview, replace, removeGroup,
       data.qualifications.some(row => row.sample) && el('div', 'bf-small bf-muted', t('带水印的测试图，递交前替换为真实扫描件。'))),
       card(el('div', 'bf-row', el('h3', 'bf-h3', link(t('财务报表'), () => go('finance'), { className: 'bf-lib-ink' })),
         data.finance.some(row => row.sample) && pill(t('测试样例'), 'bf-pill-amber')),
-      data.finance.length > 0 && el('div', '', t('libFinanceYears', { years: [...new Set(data.finance.map(row => row.year).filter(Boolean))].sort().join('、') }))),
+      years && el('div', '', t('libFinanceYears', { years }))),
       card(el('h3', 'bf-h3', link(t('人员'), () => go('people'), { className: 'bf-lib-ink' })),
         !data.people.length && el('div', 'bf-empty', t('还没有人员资料。在 ④ 补填时勾选“存入资料库”，项目负责人、实施团队就会存进来，下次直接选。')),
         link(t('去人员库 ›'), () => go('people')))));
@@ -113,7 +114,7 @@ function RosterDialog({ t, model, common, execute, profile }) {
   return h(LibraryDialog, { t, ...common, title: t('从花名册 Excel 导入'), submitLabel: t('导入'),
     disabled: !Object.values(selected).some(value => value !== '跳过'),
     submit: () => execute('rosterImport', { owner: profile.id, upload: model.upload.token, selections: selected }) },
-  el('div', 'bf-muted', '所属主体　' + profile.name),
+  profile.name && el('div', 'bf-muted', '所属主体　' + profile.name),
   el('div', 'bf-scroll', h('table', { className: 'bf-table' },
     head([t('选用'), ...fields.map(key => t(key)), t('操作')]),
     h('tbody', null, model.rows.map(row => h('tr', { key: row.row },
@@ -123,7 +124,7 @@ function RosterDialog({ t, model, common, execute, profile }) {
         }) })),
       fields.map(key => h('td', { key }, clean(row.fields[key]))),
       h('td', null, row.exists ? select(selected[row.row], value => setSelected({ ...selected, [row.row]: value }),
-        [option('覆盖', t('覆盖同名人员')), option('跳过', t('跳过'))], { 'aria-label': t('同名人员处理') }) : '—'))))),
+        [option('覆盖', t('覆盖同名人员')), option('跳过', t('跳过'))], { 'aria-label': t('同名人员处理') }) : null))))),
     !model.rows.length && el('p', 'bf-empty', t('首张工作表没有人员。'))));
 }
 
@@ -145,7 +146,7 @@ function ProfileImportDialog({ t, model, common, execute }) {
           else next.delete(row.field);
           setSelected(next);
         } })),
-      h('th', { scope: 'row' }, row.field), h('td', null, clean(row.value)), h('td', null, clean(row.current) || '—'))))))
+      h('th', { scope: 'row' }, row.field), h('td', null, clean(row.value)), h('td', null, clean(row.current)))))))
     : el('p', 'bf-empty', t('没有抽取到与现值不同的档案字段。')));
 }
 
@@ -278,7 +279,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
     { disabled:busy || !active });
   const removeDocument = row => onOpen({kind:'delete',operation:'documentDelete',
     form:{kind:row.kind,file:row.file,binding:row.binding},title:t('libDeleteNamed',{name:row.title}),
-    description:'将删除原件'+(/\.pdf$/iu.test(row.file)?' PDF':'图片')+' 1 个、识别全文和索引条目。'+
+    description:'将删除原件 '+(row.recognition?.files.length || 1)+' 个、识别全文和索引条目。'+
       (['营业执照','开户许可证 / 基本存款账户信息'].includes(row.type)?'公司档案中已写入的值保留。':'')+
       '已选用它的项目会提示“资料已删除，请重新选择”。',
     after:()=>go(tab)});
@@ -295,7 +296,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
       setAssignment({ row:dialog.row, kind:form.kind, owner:form.owner });
     } else if (form.owner && !operation.endsWith('Delete')) {
       const subject = data.profiles.find(p => p.id === form.owner).name;
-      go(operation === 'documentSave' ? (form.kind === '资质' ? 'docs' : 'finance') : tab, {subject});
+      go(operation === 'documentSave' ? (form.kind === '资质' ? 'docs' : 'finance') : tab, {subject, ...(operation==='documentSave' && form.kind==='财务' ? {record:saved.file} : {})});
     }
     close();
   });
@@ -309,7 +310,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
     el('div', 'bf-lib-heading',
       el('div', 'bf-lib-heading-copy',
         el('h1', 'bf-h1', t('library')),
-        el('p', 'bf-med bf-muted', t(subtitles[heading]))),
+        tab !== 'finance' && el('p', 'bf-med bf-muted', t(subtitles[heading]))),
       tab === 'modules' && btn(t('导入 Word 方案'), () => choose(wordAccept, file => importModules(file)), { primary: true, disabled: busy }),
       tab === 'profile' && !route.newSubject && !route.draftFile && btn(t('导入 Word 资料'), () => choose(wordAccept, async file => {
         const subject = active.name;

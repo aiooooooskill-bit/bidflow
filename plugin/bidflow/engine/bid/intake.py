@@ -6,7 +6,7 @@ import re
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import credentials, library, library_manage as manage, recognition as rec
+from . import credentials, library, library_manage as manage, recognition as rec, statements
 from .library import atomic_file, component, confirmed, json_file, library_path, write_json
 
 
@@ -72,7 +72,7 @@ def document(form, uploads, *, create=False):
     prefix = 'Q' if kind == '资质' else 'F'
     mid = stored[old]['id'] if old else prefix + f'{max((int(r["id"][1:]) for r in stored.values()), default=0)+1:02d}'
     result = pending([(file, src)])
-    stored.pop(old, None)
+    previous = stored.pop(old, {})
     stored[file] = dict(id=mid, title=title, sample=False, owner=owner, binding=uuid4().hex, recognition=result)
     if create:
         stored[file]['manual'] = form['fields']
@@ -97,6 +97,9 @@ def document(form, uploads, *, create=False):
             if old != file:
                 library_path(kind, old).unlink()
             sidecar(library_path(kind, old)).unlink(missing_ok=True)
+            if kind == '财务':
+                for item in previous.get('recognition', {}).get('files', [])[1:]:
+                    _remove_supplement(item)
     return {'file': file, 'jobs': [job(kind, result)]}
 
 
@@ -247,14 +250,14 @@ def sidecar(path):
     return file
 
 
-def save_pages(files, base, pages):
+def save_pages(files, base, pages, *, first=1):
     offset = 0
     for item in files:
         text = []
         for i in range(item['count']):
             page = pages[offset]
             offset += 1
-            text.append(f'## 第 {offset} 页\n')
+            text.append(f'## 第 {first + offset - 1} 页\n')
             for key in ('B', 'A'):
                 if key in page:
                     text.append(f'### {key}\n')
@@ -316,9 +319,13 @@ def identity(owner, person=None):
 
 def reverify(kind, result, base, owner, person=None):
     result['version'] = uuid4().hex
+    if kind == '财务' and 'statements' not in result:
+        return
     if result.get('anchors'):
         result['status'] = rec.PENDING
         rec.verify(kind, result, read_pages(result['files'], base), identity=identity(owner, person), manual=True)
+        if kind == '财务':
+            statements.refresh(rec.rules(kind), result)
 
 
 def assign_owner(form):
@@ -436,7 +443,7 @@ def start(form):
         result, base, save, expected = target(form)
         if result['status'].startswith('待上传'):
             raise ValueError(result['status'])
-        if 'anchors' in result:
+        if 'anchors' in result and (form['kind'] != '财务' or 'statements' in result):
             raise ValueError('已识别的资料请使用重新核对。')
         fresh = _new_recognition(result['files'])
         for key in ('slot', 'expected', 'representative', 'sameImage'):
@@ -450,7 +457,13 @@ def start(form):
 
 def stop(form):
     result, _, save, _ = target(form)
-    if result['status'] == '识别中':
+    if reading := result.pop('reading', None):
+        result.update(status=reading['status'], error=form.get('error', ''))
+        added = result['files'].pop() if reading.get('upload') else None
+        save()
+        if added:
+            _remove_supplement(added)
+    elif result['status'] == '识别中':
         result.update(status='识别失败' if form.get('error') else '已取消', error=form.get('error', ''))
         if form.get('error') and form.get('failed_answers'):
             result['failed_answers'] = form['failed_answers']
@@ -458,11 +471,168 @@ def stop(form):
     return {}
 
 
+def _finance_task(result, pages):
+    files = result['files']
+    reading = result.get('reading')
+    count = sum(f['count'] for f in files)
+    # 指定页码时复用已保存的 B。补传时只转写新文件，页码接续原件。
+    offset = reading['offset'] if reading else 0
+    if len(pages) < count - offset:
+        if not pages:
+            rec.rules('财务')
+        item, n = locate(files, offset + len(pages) + 1)
+        return rec.page_task(library_path('财务', item['file']), n, transcribe=False)
+    schema = rec.rules('财务')
+    sources, parts = pages[:count-offset], pages[count-offset:]
+    if reading and not reading.get('upload'):
+        kinds = dict.fromkeys(reading['pages'], reading['kind'])
+        sources = read_pages(files, ('财务',))
+        offset = 0
+    else:
+        kinds = rec.statement_pages(schema, sources)
+        if reading:
+            if len(sources) == 1:
+                kinds[1] = reading['kind']
+            kinds = {n+offset: kind for n, kind in kinds.items() if kind == reading['kind']}
+            if not kinds:
+                raise ValueError('补传文件未找到指定报表，请单独上传该表。')
+    plan = [(n, k) for n, k in kinds.items() if k in schema['titles']]
+    if len(parts) == len(plan) and not reading:
+        return rec.extract_task('财务', [f['name'] for f in files], sources)
+    if len(parts) >= len(plan):
+        raise ValueError('报表页与识别进度不一致。')
+    page, kind = plan[len(parts)]
+    item, n = locate(files, page)
+    task = rec.statement_task(library_path('财务', item['file']), n, kind, page)
+    task['context']['source'] = sources[page-1-offset]
+    if reading and len(parts) + 1 == len(plan):
+        task['context']['previous'] = parts
+        if reading.get('upload'):
+            task['context']['upload'] = sources
+    return task
+
+
+def _statement_check(form, result, save):
+    context = form['context']
+    part = statements.parse(form['answer'], context['statement'], context['page'])
+    statements.compare(part, context['source'])
+    if 'previous' not in context:
+        return {'page': part}
+
+    # 最后一个指定页通过后再整体替换该表，保留其他表及人工确认。
+    schema = rec.rules('财务')
+    reading = result.pop('reading')
+    kind = reading['kind']
+    table, = statements.combine(context['previous'] + [part])
+    if reading.get('upload'):
+        save_pages(result['files'][-1:], ('财务',), context['upload'], first=reading['offset']+1)
+        for n, category in rec.statement_pages(schema, context['upload']).items():
+            page = n + reading['offset']
+            if page not in table['pages']:
+                result['pageKinds'].setdefault(category if category not in schema['titles'] else '其他', []).append(page)
+    old = next((t for t in result['statements'] if t['kind'] == kind), None)
+    if old:
+        result['pageKinds']['其他'].extend(n for n in old['pages'] if n not in table['pages'])
+        result['statements'][result['statements'].index(old)] = table
+    else:
+        result['statements'].append(table)
+    if kind not in schema['main'] and not old:
+        result['optional'].append(kind)
+    for nums in result['pageKinds'].values():
+        nums[:] = [n for n in nums if n not in table['pages']]
+    statements.refresh(schema, result)
+    save()
+    return {'status': result['status']}
+
+
+def _remove_supplement(item):
+    path = library_path('财务', item['file'])
+    path.unlink(missing_ok=True)
+    sidecar(path).unlink(missing_ok=True)
+
+
+def _read_statement(form, uploads, result, save, kind):
+    files = result['files']
+    reading = dict(kind=kind, offset=sum(f['count'] for f in files), status=result['status'])
+    if 'upload' in form:
+        if kind not in result['missing']:
+            raise ValueError('请选择缺少的主表。')
+        src = manage._attachment(form['upload'], uploads)
+        file = '补表-' + uuid4().hex + src.suffix.lower()
+        item = dict(file=file, name=src.name, **rec.file_info(src))
+        atomic_file(library_path('财务', file), source=src)
+        files.append(item)
+        reading['upload'] = True
+    else:
+        nums = form.get('pages')
+        if not isinstance(nums, list) or not nums:
+            raise ValueError('请指定原件页码。')
+        for n in nums:
+            locate(files, n)
+        if any(set(nums).intersection(t['pages']) for t in result['statements'] if t['kind'] != kind):
+            raise ValueError('所选页已用于另一张报表，请先调整该表。')
+        reading['pages'] = sorted(set(nums))
+    result.update(reading=reading, status='识别中', error='')
+    try:
+        save()
+    except OSError:
+        if reading.get('upload'):
+            _remove_supplement(item)
+        raise
+    return {'jobs': [job('财务', result)]}
+
+
+def finance_save(form, uploads):
+    result, _, save, _ = target(form)
+    if result['status'] == '识别中':
+        raise ValueError('请等待识别完成。')
+    if 'statements' not in result:
+        raise ValueError(statements.LEGACY)
+    schema = rec.rules('财务')
+    action, kind = form.get('action'), form.get('statement')
+    table = next((t for t in result['statements'] if t['kind'] == kind), None)
+    result['version'] = uuid4().hex
+    if action == 'read' and kind in schema['titles']:
+        return _read_statement(form, uploads, result, save, kind)
+    if action == 'fields':
+        fields = manage._mapping(form.get('fields'))
+        for a in result['anchors']:
+            value = manage._text(fields.get(a['name']))
+            if not value:
+                raise ValueError('请填写' + a['name'] + '。')
+            a.update(value=rec.normalized(value, schema['fields'][a['name']]), reason='')
+        result['manualFields'] = True
+    elif action == 'enable' and kind in result['optional']:
+        result['optional'].remove(kind)
+    elif action == 'cell' and table:
+        i, j = form.get('row'), form.get('column')
+        if (type(i) is not int or not 0 <= i < len(table['rows']) or type(j) is not int
+                or not 0 <= j < len(table['rows'][i]['cells'])):
+            raise ValueError('请选择有效金额格。')
+        text = None if form.get('blank') is True else manage._text(form.get('value'), limit=80)
+        statements.confirm(table['rows'][i]['cells'][j], text)
+    elif action == 'confirm' and (table or kind is None):
+        for t in result['statements']:
+            if (table and t is not table) or t['kind'] in result['optional']:
+                continue
+            for row in t['rows']:
+                for cell in row['cells']:
+                    if cell['state'] == '一致':
+                        statements.confirm(cell, cell['text'])
+    else:
+        raise ValueError('请指定报表及核对操作。')
+    statements.refresh(schema, result)
+    save()
+    return result
+
+
 def task(form):
     result, base, _, _ = target(form)
     if result['status'] != '识别中':
         raise ValueError('识别已停止。')
     pages = form.get('pages', [])
+    if form['kind'] == '财务':
+        return _finance_task(result, pages)
     if not pages:
         rec.rules(form['kind'])
     files = result['files']
@@ -479,12 +649,27 @@ def check(form):
     if result['status'] != '识别中':
         raise ValueError('识别已停止。')
     if 'context' in form:
+        if form['kind'] == '财务':
+            return _statement_check(form, result, save)
         return {'page': rec.page_check(form['context'], form['answer'])}
     pages = form['pages']
+    if form['kind'] == '财务':
+        count = sum(f['count'] for f in result['files'])
+        pages, parts = pages[:count], pages[count:]
+        schema = rec.rules('财务')
+        kinds = rec.statement_pages(schema, pages)
+        if [(p['pages'][0], p['kind']) for p in parts] != [
+                (n, k) for n, k in kinds.items() if k in schema['titles']]:
+            raise ValueError('报表页与识别结果不一致。')
+        result.update(statements=statements.combine(parts),
+                      optional=[k for k in schema['titles'] if k not in schema['main'] and k in kinds.values()],
+                      pageKinds={k: [n for n, v in kinds.items() if v == k] for k in ('目录', '正文', '附注', '其他')})
     if len(pages) != sum(f['count'] for f in result['files']):
         raise ValueError('原件页数已变化。')
     result.update(rec.extract_check(form['kind'], pages, form['answer'], identity=expected,
                                     expected=result.get('expected'), retry=form.get('retry', False)))
+    if form['kind'] == '财务':
+        statements.refresh(schema, result)
     result['retries'] = form.get('retries', [])
     save_pages(result['files'], base, pages)
     save()
@@ -495,6 +680,8 @@ def review_read(form):
     result, base, _, _ = target(form)
     if not result.get('anchors'):
         raise ValueError('请先完成识别。')
+    if form['kind'] == '财务' and 'statements' not in result:
+        return {'message': statements.LEGACY}
     schema = rec.rules(form['kind'])
     return {'types': schema['types'], 'fields': schema['fields'], 'only': schema['only'],
             'pages': read_pages(result['files'], base)}
