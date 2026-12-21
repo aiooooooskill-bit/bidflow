@@ -6,7 +6,7 @@ import { CasesPage } from './LibraryCases.jsx';
 import { PeoplePage } from './LibraryRecords.js';
 import { ProfilePage } from './ProfilePage.jsx';
 import { AgentPage } from './Representatives.jsx';
-import { btn, card, clean, defaultGroup, el, field, groupsOf, grow, head, input, LibraryDialog, link, matches,
+import { btn, card, checkFile, clean, defaultGroup, el, field, groupsOf, grow, head, input, LibraryDialog, link, matches,
   option, personFields, pill, select, Thumbnail, wordAccept } from './LibraryUI.js';
 
 const labels = { profile: '公司档案', modules: '方案模块', docs: '资质证件', finance: '财务报表', people: '人员', cases: '业绩', agents: '授权代表' };
@@ -247,8 +247,9 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
     }
   }
 
-  function choose(accept, action) {
+  function choose(accept, action, files) {
     if (inFlight.current) return;
+    if (files) return sendFile(files, accept, action);
     const element = inputFile.current;
     uploadAction.current = action;
     element.accept = accept;
@@ -256,10 +257,12 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
     element.click();
   }
 
-  function onUpload(event) {
-    const file = event.target.files?.[0];
-    const next = uploadAction.current;
-    if (file && next) run(async () => {
+  function sendFile(files, accept, next) {
+    if (!files.length || !next) return;
+    return run(async () => {
+      if (files.length !== 1) throw Error('请一次上传一个文件。');
+      const file = files[0];
+      checkFile(file, accept);
       const result = await upload(file);
       if (mounted.current) await next(result, file);
     });
@@ -300,7 +303,8 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
     : { title: '', group, usage: '', body: '', words: 0, images: 0 };
   const errorMessage = error && !dialog && h('p', { className: 'bf-alert', role: 'alert' }, error);
   return h(Fragment, null,
-    h('input', { ref: inputFile, type: 'file', hidden: true, onChange: onUpload }),
+    h('input', { ref: inputFile, type: 'file', hidden: true,
+      onChange: e => sendFile(e.target.files, e.target.accept, uploadAction.current) }),
     h('div', { className: 'bf-stack bf-lib-content', inert: dialog ? true : undefined },
     el('div', 'bf-lib-heading',
       el('div', 'bf-lib-heading-copy',

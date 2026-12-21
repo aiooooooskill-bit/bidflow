@@ -42,7 +42,7 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
   const projectsDir = env.BIDFLOW_PROJECTS;
   const uvAvailable = exec('uv', ['--version'], { timeout: 5000 }).then(() => true, () => false);
 
-  async function runPython(module, args, signal, { root = projectsDir, timeout = engineTimeoutMs, maxBuffer = 16 * 1024 * 1024 }) {
+  async function runPython(module, args, signal, { root = projectsDir, timeout = engineTimeoutMs, maxBuffer = 16 * 1024 * 1024 } = {}) {
     const unavailable = () => failure('uv-unavailable',
       '未找到可用的 uv。请按 https://docs.astral.sh/uv/getting-started/installation/ 安装 uv，确认 uv --version 可用后重启 DSH。');
     if (!await uvAvailable) throw unavailable();
@@ -61,6 +61,10 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
     }
   }
 
+  // 启动即同步，首个引擎命令等它完成。失败时仍可打开知识页重试。
+  const defaultsReady = runPython('bid', ['wiki', 'syncDefaults', '--json'])
+    .catch(error => console.warn('bidflow 出厂知识页同步失败', error.stdout?.trim() || error.message));
+
   async function projectDir(project) {
     validateName(project);
     const path = join(projectsDir, project);
@@ -71,6 +75,7 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
   }
 
   async function execute(command, project, args, signal, root = projectsDir) {
+    await defaultsReady;
     signal?.throwIfAborted();
     try {
       return await runPython('bid', [command, ...args], signal, { root });
@@ -79,6 +84,7 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
       if (error.code === 'bidflow/uv-unavailable') throw error;
       let reason = error.stderr?.trim();
       try { reason ||= JSON.parse(error.stdout).error; } catch {}
+      if (reason?.startsWith('出厂知识页有更新尚未合入')) throw failure('engine-failed', reason);
       if (error.killed && error.signal === 'SIGKILL') reason = `执行超时（超过 ${engineTimeoutMs} 毫秒）`;
       throw failure('engine-failed', `bid ${command}（${project}）失败：${reason || error.message}`);
     }

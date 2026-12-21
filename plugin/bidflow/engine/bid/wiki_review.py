@@ -1,5 +1,6 @@
 """知识库浏览、待审提交与合入。"""
 import hashlib
+import json
 import re
 from contextlib import contextmanager
 from datetime import date
@@ -23,6 +24,7 @@ STEP_INFO = {
 }
 TITLES = {step['name']: step['title'] for step in STEPS}
 TITLES.update({'library': '资料识别', 'write-template': '模板填写', 'write-body': '正文写作'})
+LOG_HEADER = '# 操作日志\n\n格式：`YYYY-MM-DD | 动作 | 页面 | 说明`\n'
 
 
 @contextmanager
@@ -198,28 +200,72 @@ def step_options():
     return [{'id': s, 'title': TITLES[s], 'route': STEP_INFO[s][0], 'gate': STEP_INFO[s][1]} for s in wiki.STEPS]
 
 
-def queue_defaults():
-    # 出厂页只读。没有更新时，知识页轮询无需申请写锁。
-    defaults = PACKAGE_ROOT / 'defaults' / 'wiki'
-    pages = [wiki.read_page(file.relative_to(defaults), file.read_text('utf-8'))
-             for category in wiki.CATEGORIES for file in sorted((defaults / category).glob('*.md'))]
-    fingerprints = {page['path']: digest(page['body']) for page in pages}
-    record = wiki.WIKI.parent / '.bidflow' / 'wiki-defaults.json'
-    if json_file(record, {}) == fingerprints:
-        return
+def _default_proposals():
+    directory = wiki.pending_dir()
+    if directory.is_symlink():
+        raise ValueError('待审目录不能是符号链接。')
+    proposals = {}
+    for path in directory.glob('default-*.md'):
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            item = read_pending(path)
+        except ValueError:
+            continue
+        if item['source'] == 'bidflow 出厂知识库':
+            proposals.setdefault(item['path'], []).append(path)
+    return proposals
 
+
+def _update_default(target, text, key, old_version, version):
+    log, original, _ = logs()
+    description = f'出厂更新：{key}（{old_version} → {version}）'
+    entry = f'{date.today().isoformat()} | 出厂更新 | {key} | {description}'
+    # 摘要只覆盖正文，保留本地页首及新增的变更记录。
+    before = target.read_text('utf-8')
+    front, _, content = wiki.split_page(before)
+    _, _, updated = wiki.split_page(text)
+    changes = wiki.split_changes(updated)[1].splitlines()
+    local = [line for line in wiki.split_changes(content)[1].splitlines() if line and line not in changes]
+    if local:
+        updated = updated.rstrip() + '\n' + '\n'.join(local) + '\n'
+    atomic_file(target, text=f'---\n{front}\n---\n{updated}')
+    try:
+        atomic_file(log, text=(original or LOG_HEADER).rstrip() + '\n' + entry + '\n')
+    except OSError:
+        atomic_file(target, text=before)
+        raise
+
+
+def queue_defaults():
+    defaults = PACKAGE_ROOT / 'defaults'
+    history = json.loads((defaults / 'wiki-history.json').read_text('utf-8'))
+    versions = json.loads((defaults / 'wiki-versions.json').read_text('utf-8'))
+    version = json.loads((PACKAGE_ROOT / 'package.json').read_text('utf-8'))['version']
+    record = wiki.WIKI.parent / '.bidflow' / 'wiki-defaults.json'
+    fingerprints = {}
     with locked():
-        # 等待写锁时另一个进程可能已提交同一批更新。
         previous = json_file(record, {})
-        if previous == fingerprints:
-            return
+        proposals = _default_proposals()
         current = {p['path']: p for p in wiki.pages()}
-        for page in pages:
-            key, body = page['path'], page['body']
-            active = current.get(key)
-            if previous.get(key) == fingerprints[key] or (active and active['body'] == body):
+        for source in sorted((defaults / 'wiki').glob('*/*.md')):
+            if source.parent.name not in wiki.CATEGORIES:
                 continue
+            text = source.read_text('utf-8')
+            page = wiki.read_page(source.relative_to(defaults / 'wiki'), text)
+            key, body = page['path'], page['body']
+            fingerprints[key] = digest(body)
+            active = current.get(key)
             target = page_path(key)
+            # 记录只用于避免重复提议。旧版可能已经记下新摘要，但正文仍停在旧版。
+            if active and (old := digest(active['body'])) in history[key]:
+                if old != fingerprints[key]:
+                    _update_default(target, text, key, versions[key][old], version)
+                for pending in proposals.get(key, []):
+                    pending.unlink()
+                continue
+            if previous.get(key) == fingerprints[key]:
+                continue
             if active:
                 fields = f'base: {digest(target.read_text("utf-8"))}\n'
             else:
@@ -228,7 +274,8 @@ def queue_defaults():
             if not (wiki.pending_dir() / (name + '.md')).exists():
                 _propose(name, target, 'replace' if active else 'create', fields, page['steps'], body,
                          f'出厂知识页更新「{key}」', 'bidflow 出厂知识库')
-        write_json(record, fingerprints)
+        if previous != fingerprints:
+            write_json(record, fingerprints)
 
 
 def snapshot():
@@ -336,7 +383,7 @@ def resolve(operation, form):
                 raise ValueError('驳回理由必须是文本。')
             reason = ' '.join(reason.splitlines()).strip() or '驳回待审'
             action = '驳回'
-        header = original_log or '# 操作日志\n\n格式：`YYYY-MM-DD | 动作 | 页面 | 说明`\n'
+        header = original_log or LOG_HEADER
         new_log = header.rstrip() + f'\n{day} | {action} | {target} | {reason}\n'
         page_written, log_written = False, False
         try:
@@ -368,6 +415,9 @@ def command(operation, form):
 
     if not isinstance(form, dict):
         raise ValueError('知识库参数必须是对象。')
+    if operation == 'syncDefaults':
+        queue_defaults()
+        return {}
     if operation == 'snapshot':
         return snapshot()
     if operation == 'counts':

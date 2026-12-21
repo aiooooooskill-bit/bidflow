@@ -4,6 +4,9 @@ export const wordAccept = '.docx';
 export const excelAccept = '.xlsx';
 export const imageAccept = '.png,.jpg,.jpeg,.gif,.bmp';
 export const scanAccept = imageAccept + ',.pdf';
+export function checkFile(file, accept) {
+  if (!accept.split(',').some(ext => file.name.toLowerCase().endsWith(ext))) throw Error('文件格式不支持。');
+}
 export const personFields = ['姓名', '性别', '出生年月', '从业年限', '学历', '毕业学校', '毕业年份', '专业', '职称', '职务'];
 export const idSides = ['身份证正面', '身份证反面'];
 export const sideLabels = ['正面（人像面）', '反面（国徽面）'];

@@ -13,6 +13,13 @@ BANK = '开户许可证 / 基本存款账户信息'
 BANK_FIELDS = {'户名': '户名', '银行账号': '账号', '开户银行': '开户银行'}
 LEGAL, AGENT = '法定代表人', '授权代表'
 ID_SIDES = ('身份证正面', '身份证反面')
+UPLOAD_TYPES = {
+    **{side: ['身份证件'] for side in ID_SIDES},
+    '学历证书': ['学历 / 学位证书'],
+    '职称证书': ['专业技术资格证书'],
+    '社保证明': ['个人社保证明'],
+    '证书行': ['专业技术资格证书', '职业资格证书'],
+}
 CONTACT = ('职务', '手机', '邮箱')
 PERSON_FIELDS = {role + suffix for role in (LEGAL, AGENT) for suffix in ('', '身份证号', '性别', '年龄', *CONTACT)}
 EXTERNAL = (PERSON_FIELDS - {LEGAL, LEGAL + '职务'}) | BANK_FIELDS.keys()
@@ -232,6 +239,11 @@ def legal_for(owner, rows):
     return next((r for r in rows.values() if r['owner'] == owner and r['role'] == LEGAL), None)
 
 
+def expected_types(slot):
+    rec.rules('人员证件')
+    return UPLOAD_TYPES[slot]
+
+
 def id_card(original, scans, uploads, sources, *, same_image, remove=None):
     from . import intake, library_manage as manage
     front, back = ID_SIDES
@@ -252,10 +264,7 @@ def id_card(original, scans, uploads, sources, *, same_image, remove=None):
     if same_image and back in files:
         raise ValueError('合图只用正面栏，请先删除反面。')
     result = intake._new_recognition([files[side] for side in ID_SIDES if side in files])
-    slots = rec.rules('人员证件')['slots']
-    if any(slots.get(side) != ['身份证件'] for side in ID_SIDES):
-        raise ValueError('请在资料类型中配置身份证正面、身份证反面。')
-    result.update(slot='身份证', expected=slots[front], sameImage=same_image)
+    result.update(slot='身份证', expected=expected_types(front), sameImage=same_image)
     if front not in files:
         result['status'] = '待上传正面'
     elif not same_image and back not in files:

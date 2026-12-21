@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PreviewFile } from './PreviewPanel.tsx';
 import { localMinute } from './ScanOverlay.jsx';
-import { btn, link, pill, scanAccept, sideLabels, thumbnailUrl } from './LibraryUI.js';
+import { btn, checkFile, link, pill, scanAccept, sideLabels, thumbnailUrl } from './LibraryUI.js';
 
 const compact = s => s.normalize('NFKC').replace(/\s/gu,'');
 export const searchable = rec => rec ? [rec.type, ...[...rec.anchors ?? [], ...rec.extra ?? []]
@@ -94,9 +94,17 @@ export function IntakeActions({ kind, name, file, rec, run, reload, api, review,
   </div>;
 }
 
+export function UploadButton({ className, disabled, onFiles, ...props }) {
+  const [over,setOver] = useState(false);
+  const highlight = e => { e.preventDefault(); if (!disabled) setOver(true); };
+  return <button {...props} type="button" disabled={disabled} className={className+(over ? ' bf-lib-over':'')}
+    onDragEnter={highlight} onDragOver={highlight}
+    onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
+    onDrop={e => { e.preventDefault(); setOver(false); if (!disabled) return onFiles(e.dataTransfer.files); }}/>;
+}
+
 export function MultiUpload({ accept, label, submit, upload, run, busy, drop=false, onError }) {
   const input = useRef(null);
-  const [over,setOver] = useState(false);
   const send = list => {
     const files = Array.from(list);
     if (!files.length || busy) return;
@@ -104,7 +112,7 @@ export function MultiUpload({ accept, label, submit, upload, run, busy, drop=fal
       onError?.('');
       const tokens = [];
       for (const file of files) {
-        if (!accept.split(',').includes('.'+file.name.split('.').at(-1).toLowerCase())) throw Error('文件格式不支持。');
+        checkFile(file, accept);
         try {
           tokens.push((await upload(file)).token);
         } catch (error) {
@@ -116,14 +124,14 @@ export function MultiUpload({ accept, label, submit, upload, run, busy, drop=fal
       await submit(tokens);
     });
   };
-  return <div className={drop ? 'bf-soft bf-dashed bf-lib-drop'+(over ? ' bf-lib-over':'') : ''}
-    onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-    onDrop={e => { e.preventDefault(); setOver(false); send(e.dataTransfer.files); }}>
-    {drop && <b>把同一条业绩的合同 PDF 拖到这里　</b>}
-    {btn(label, () => input.current.click(), {disabled:busy,small:!drop})}
+  return <>
+    <UploadButton className={drop ? 'bf-soft bf-dashed bf-lib-drop' : 'bf-button bf-compact'}
+      disabled={busy} onClick={() => input.current.click()} onFiles={send}>
+      {drop ? <><b>把同一条业绩的合同 PDF 拖到这里　</b><span className="bf-button">{label}</span></> : label}
+    </UploadButton>
     <input hidden type="file" multiple accept={accept} ref={input} aria-label={label}
       onChange={e => { send(e.target.files); e.target.value=''; }} />
-  </div>;
+  </>;
 }
 
 export function ContractFiles(props) {

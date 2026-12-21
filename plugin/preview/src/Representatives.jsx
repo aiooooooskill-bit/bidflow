@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { btn, idSides, sideLabels, link, matches, pill, scanAccept, thumbnailUrl } from './LibraryUI.js';
-import { IntakeActions, ReviewEditor } from './LibraryReview.jsx';
+import { btn, idSides, sideLabels, link, matches, pill, scanAccept, Thumbnail } from './LibraryUI.js';
+import { IntakeActions, ReviewEditor, UploadButton } from './LibraryReview.jsx';
 
 export function IdentityScans({rec, name, review, pending={}, sameImage, toggle, pick, remove, person, ...props}) {
   const {busy, choose} = props;
@@ -24,16 +24,20 @@ export function IdentityScans({rec, name, review, pending={}, sameImage, toggle,
         const label = (person ? '身份证 · ' : '')+sideLabels[i];
         const selected = pending[side];
         const action = file || selected ? '替换' : '上传';
+        const select = files => choose(scanAccept,upload=>pick(side,upload.token),files);
+        const browse = () => select();
         return <div className={person ? 'bf-row bf-scan-row' : 'bf-soft bf-stack bf-id-side'} key={side}>
           <b className={person?'bf-grow':''}>{label}</b>
           {!person && <>
             <span className="bf-small bf-muted">{sameImage?'正反面合图':i?'签发机关、有效期限':'姓名、性别、民族、出生、住址、公民身份号码'}</span>
-            {file ? <img src={thumbnailUrl({kind:rec.representative,name,file:file.file})} alt={label+'原件缩略图'}/>
-              : <div className="bf-empty bf-dashed">图片或单页 PDF</div>}
+            {file ? <Thumbnail t={props.t} preview={props.preview} title={file.name}
+              asset={{kind:rec.representative,name,file:file.file}}/>
+              : <UploadButton className="bf-empty bf-dashed" disabled={busy} aria-label={'上传'+side}
+                onClick={browse} onFiles={select}>点击或拖入{i?'反面':'正面'}图片 / 单页 PDF</UploadButton>}
           </>}
           <div className="bf-row bf-small">
             {selected ? <span className="bf-muted">待保存</span> : person && file && controls}
-            {link(action,()=>choose(scanAccept,upload=>pick(side,upload.token)),{disabled:busy,'aria-label':action+label})}
+            {link(action,browse,{disabled:busy,'aria-label':action+label})}
             {selected ? link('撤销选择',()=>pick(side,undefined)) :
               file && link('删除',()=>remove(side),{className:'bf-danger',disabled:busy,'aria-label':'删除'+label})}
           </div>

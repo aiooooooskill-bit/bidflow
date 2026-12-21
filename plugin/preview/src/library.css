@@ -75,8 +75,9 @@
 .bf-rep-table th { width:28% }
 .bf-id-sides { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:14px }
 .bf-id-side { gap:6px; padding:14px }
-.bf-id-side > :is(img,.bf-empty) { width:100%; height:128px; object-fit:contain; margin-top:auto }
-.bf-id-side > .bf-empty { display:grid; place-items:center; border-radius:8px }
+.bf-id-side > :is(.bf-lib-thumb,.bf-empty) { width:100%; height:128px; margin-top:auto }
+.bf-id-side > .bf-lib-thumb { grid-template:100% / 100%; aspect-ratio:auto }
+.bf-id-side > .bf-empty { background:var(--bf-card); border-radius:8px; font-size:13px; color:var(--bf-muted) }
 .bf-id-side > .bf-row { justify-content:center; gap:20px }
 .bf-person-id { gap:0 }
 .bf-person-id b { font-weight:500 }
@@ -142,8 +143,9 @@
 .bf-lib-evidence small { grid-column:2/-1; font-size:12px }
 .bf-lib-evidence > span:nth-child(2):last-child { grid-column:2/-1 }
 .bf .bf-lib-evidence .bf-input[aria-invalid=true],.bf .bf-lib-evidence button:disabled { background:var(--bf-amber); color:var(--bf-warning) }
-.bf-lib-drop { padding:18px; box-shadow:none; text-align:center; color:var(--bf-secondary) }
-.bf-lib-over { background:var(--bf-sourceSelected); border-color:var(--bf-link) }
+.bf .bf-lib-drop { width:100%; padding:18px; box-shadow:none; text-align:center; color:var(--bf-secondary) }
+.bf button.bf-dashed:hover:enabled { border-color:var(--bf-link) }
+.bf button.bf-lib-over:enabled { background:var(--bf-sourceSelected); border-color:var(--bf-link) }
 .bf-lib-case-list { min-width:700px }
 .bf-lib-queue { min-width:720px }
 .bf-lib-queue th:nth-child(2) { width:46% }

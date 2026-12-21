@@ -16,7 +16,7 @@ from .library import IMAGE_LINK, atomic_file, component, json_file, library_path
 from .written import BID_PRICE
 
 PEOPLE_FIELDS = ('姓名', '性别', '出生年月', '从业年限', '学历', '毕业学校', '毕业年份', '专业', '职称', '职务')
-PERSON_SCANS = (*credentials.ID_SIDES, '学历证书', '职称证书', '社保证明')
+PERSON_SCANS = tuple(slot for slot in credentials.UPLOAD_TYPES if slot != '证书行')
 DOC_TYPES = (credentials.LICENSE, credentials.BANK, '资质 / 体系证书', '信用查询截图')
 QUERY_CARD_ORDER = ('信用中国', '中国政府采购网', '执行信息公开网')
 DOC_EXT = library.IMG_EXT | {'.pdf'}
@@ -625,10 +625,7 @@ def _save_record(kind, form, uploads):
         key = uuid4().hex + src.suffix.lower()
         sources[key] = src
         result = pending([(key, src)])
-        expected = recognition.rules('人员证件')['slots'].get(slot)
-        if not expected:
-            raise ValueError('请在资料类型中配置上传栏位：' + slot)
-        result.update(slot=slot, expected=expected)
+        result.update(slot=slot, expected=credentials.expected_types(slot))
         docs[key] = result
         return key
 
