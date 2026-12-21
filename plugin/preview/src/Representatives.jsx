@@ -4,7 +4,7 @@ import { IntakeActions, ReviewEditor, UploadButton } from './LibraryReview.jsx';
 
 export function IdentityScans({rec, name, review, pending={}, sameImage, toggle, pick, remove, person, ...props}) {
   const {busy, choose} = props;
-  const controls = rec && <IntakeActions {...props} kind="人员证件" name={name} rec={rec} review={review}/>;
+  const controls = side => rec && <IntakeActions {...props} kind="人员证件" name={name} rec={rec} review={review} side={side}/>;
   const back = idSides[1];
   const hasBack = rec?.files.some(f=>f.side===back);
   const changeMode = value => {
@@ -16,7 +16,7 @@ export function IdentityScans({rec, name, review, pending={}, sameImage, toggle,
     } else toggle(value);
   };
   return <>
-    {!person && controls}
+    {!person && controls()}
     <div className={person ? 'bf-stack bf-person-id' : 'bf-id-sides'}>
       {idSides.map((side,i)=>{
         if (i && sameImage) return null;
@@ -36,7 +36,7 @@ export function IdentityScans({rec, name, review, pending={}, sameImage, toggle,
                 onClick={browse} onFiles={select}>点击或拖入{i?'反面':'正面'}图片 / 单页 PDF</UploadButton>}
           </>}
           <div className="bf-row bf-small">
-            {selected ? <span className="bf-muted">待保存</span> : person && file && controls}
+            {selected ? <span className="bf-muted">待保存</span> : person && file && controls(side)}
             {link(action,browse,{disabled:busy,'aria-label':action+label})}
             {selected ? link('撤销选择',()=>pick(side,undefined)) :
               file && link('删除',()=>remove(side),{className:'bf-danger',disabled:busy,'aria-label':'删除'+label})}

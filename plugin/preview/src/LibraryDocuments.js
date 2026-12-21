@@ -60,7 +60,7 @@ export function DocumentsPage(props) {
   const qualifications = data.qualifications.filter(row => (!type || row.type === type) && match(row));
   const reports = data.finance.filter(match);
   const upload = (kind,row) => choose(scanAccept,file => open({kind:'document',file,category:kind,row}));
-  const status = row => row.obsolete ? pill(row.status,'bf-pill-amber') : statusPill(row.recognition?.status);
+  const status = row => row.obsolete ? pill(row.status,'bf-pill-amber') : statusPill(row.recognition?.status,row.recognition?.files);
   const controls = (row,list=false) => h(Fragment,null,
     list ? link('查看详情 ›',()=>go('finance',{record:row.file})) :
       !row.obsolete && h(IntakeActions,{kind:row.kind,file:row.file,rec:row.recognition,

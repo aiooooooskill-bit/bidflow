@@ -45,18 +45,26 @@ def merge_required(title):
     return ValueError(f'出厂知识页有更新尚未合入，请到知识页“待合入”合入「组织/{title}」。')
 
 
-def page_count(path):
+def file_info(path):
     if path.suffix.lower() == '.pdf':
         try:
             with pdfium.PdfDocument(path) as pdf:
                 if len(pdf):
-                    return len(pdf)
+                    return {'count': len(pdf)}
         except pdfium.PdfiumError:
             pass
         raise ValueError('请上传可打开、未加密且有内容的 PDF。')
     with Image.open(path) as image:
+        width, height = image.size
         image.verify()
-    return 1
+    info = {'count': 1}
+    if max(width, height) < 1000:
+        info['resolutionWarning'] = f'图片分辨率较低（{width}×{height}），识别可能不准，建议上传原图或扫描件'
+    return info
+
+
+def page_count(path):
+    return file_info(path)['count']
 
 
 def page_task(path, number):
@@ -208,7 +216,8 @@ def extraction_pages(schema, pages):
         return numbered
     selected = {}
     for number, page in numbered.items():
-        lines = [norm(line) for line in page['B'].splitlines() if line.strip()]
+        text = page['B'].strip() or page.get('A', '')
+        lines = [norm(line) for line in text.splitlines() if line.strip()]
         # 仅匹配页首标题，排除目录条目和正文中提到的表名。
         if number == 1 or any(title in line for line in lines[:6] if len(line) <= 40
                               and not re.search(r'[，。；]|[.·…]{2,}', line) for title in schema['titles']):
@@ -237,7 +246,17 @@ def extract_task(kind, names, pages, *, expected=None, slot=None):
         f'字段{extra}为对象。字段必须包含以下键：{"、".join(fields)}。{scoped}不得添加其他键。'
         '对象内非空项一律是三元数组["值",页码整数,"摘句"]。空字段只写null，不得写[null,null,null]。\n'
     )
-    return {'prompt': prompt + '\n'.join(f'【第{i}页】\n{p["B"]}' for i, p in selected.items())}
+    if any('A' in page for page in selected.values()):
+        prompt += ('同一页的“系统识别”和“模型读图”是两份不同的转写。'
+                   '摘句须照抄其中一份的原文，优先抄系统识别，不得拼接两份转写。\n')
+    blocks = []
+    for number, page in selected.items():
+        if 'A' in page:
+            blocks.extend([f'【第 {number} 页 · 系统识别】\n{page["B"]}',
+                           f'【第 {number} 页 · 模型读图】\n{page["A"]}'])
+        else:
+            blocks.append(f'【第{number}页】\n{page["B"]}')
+    return {'prompt': prompt + '\n'.join(blocks)}
 
 
 def norm(text):
@@ -297,6 +316,23 @@ def found(value, text, mode):
     return norm(value) in text
 
 
+def transcripts(page):
+    for key in ('B', 'A'):
+        if key in page:
+            yield key, norm(page[key])
+
+
+def _value_line(text, value, mode):
+    # 审计、合同形式和证明页码由摘句判定，不能用非空行或页码数字代替依据。
+    if mode in ('审计', '形式', '页码'):
+        return None
+    try:
+        value = normalized(value, mode)
+    except ValueError:
+        return None
+    return next((line for line in text.splitlines() if found(value, line, mode)), None)
+
+
 def check_row(row, pages, mode, *, manual, required):
     value, number, quote = row['value'], row['page'], row['quote']
     page = pages.get(number)
@@ -305,7 +341,19 @@ def check_row(row, pages, mode, *, manual, required):
         row['page'] = None
     if not value:
         return '未找到依据' if required else ''
-    if not page or not norm(quote) or norm(quote) not in norm(page['B']):
+    needle = norm(quote)
+    source = None
+    if page and needle:
+        if needle in norm(page['B']):
+            source = 'B'
+        elif 'A' in page:
+            # 系统识别可能先列标签、再列各自的值。保留整条原行供预览定位。
+            if line := _value_line(page['B'], value, mode):
+                row['quote'] = quote = line
+                source = 'B'
+            elif needle in norm(page['A']):
+                source = 'A'
+    if not source:
         reason = '摘句未在所引页找到，请核对原页。'
     else:
         try:
@@ -323,6 +371,8 @@ def check_row(row, pages, mode, *, manual, required):
             if mode == '页码':
                 row['page'] = None
         return reason
+    if source == 'A':
+        return '系统识别漏读这一处，请对照原图'
     if '□' in value or '□' in quote:
         return '原文有字看不清，请核对原件。'
     if mode == '审计' and 'A' in page and norm(quote) not in norm(page['A']):

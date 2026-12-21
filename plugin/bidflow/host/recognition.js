@@ -46,7 +46,7 @@ export async function recognizeCreation(ctx, config, prompt, check, signal) {
   }
 }
 
-// 一条任务只占一个并发名额，逐页转写后再用 B 全文出一次抽取题。
+// 一条任务只占一个并发名额，逐页转写后统一抽取字段。
 export function recognitionQueue(ctx, config, engine, lifetime) {
   const jobs = new Map();
   let active = 0;

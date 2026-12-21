@@ -16,7 +16,7 @@ def _new_recognition(files):
 
 def pending(files):
     return _new_recognition([
-        {'file': file, 'name': src.name, 'count': rec.page_count(src)} for file, src in files])
+        {'file': file, 'name': src.name, **rec.file_info(src)} for file, src in files])
 
 
 def job(kind, result, name=''):
@@ -500,6 +500,22 @@ def review_read(form):
             'pages': read_pages(result['files'], base)}
 
 
+def _review_quote(page, value, quote, *, anchor):
+    compact = rec.norm(value)
+    original = rec.norm(quote)
+    is_date = anchor and rec.DATE.fullmatch(value)
+    if compact in original or is_date and value in rec.dates(original):
+        return quote
+    for _, text in rec.transcripts(page):
+        if compact in text:
+            return value
+        if is_date:
+            for match in rec.DATE.finditer(text):
+                if value in rec.dates(match[0]):
+                    return match[0]
+    return quote
+
+
 def review_save(form):
     result, base, save, expected = target(form)
     kind = form['kind']
@@ -524,13 +540,8 @@ def review_save(form):
                 if not name or group == 'extra' and not value and not item.get('quote'):
                     raise ValueError('请填写字段名与字段值。')
                 quote = manage._text(item.get('quote', ''), limit=12000, multiline=True)
-                if group != 'keys' and number and value and rec.norm(value) in rec.norm(pages[number-1]['B']) and rec.norm(value) not in rec.norm(quote):
-                    quote = value
-                if group == 'anchors' and number and rec.DATE.fullmatch(value) and value not in rec.dates(rec.norm(quote)):
-                    for match in rec.DATE.finditer(rec.norm(pages[number-1]['B'])):
-                        if value in rec.dates(match[0]):
-                            quote = match[0]
-                            break
+                if group != 'keys' and number and value:
+                    quote = _review_quote(pages[number-1], value, quote, anchor=group == 'anchors')
                 items.append(dict(name=name, value=value, page=number, quote=quote))
             result[group] = items
     rec.verify(kind, result, pages, identity=expected, manual=True)

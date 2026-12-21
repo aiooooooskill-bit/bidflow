@@ -10,18 +10,24 @@ const total = rec => rec.files.reduce((sum,f) => sum+f.count,0);
 const refOf = (kind, name, rec, file) => ({kind, name, file:file || rec.files[0].file, version:rec?.version, representative:rec?.representative});
 const assetOf = (kind,name,file,rec) => ({kind:rec?.representative ?? (kind === '人员证件' ? '人员' : kind), ...(name ? {name} : {}),file});
 
-function highlight(page, quote) {
-  if (!page?.boxes || !quote) return [];
+function quoteLocation(number, page, quote = '') {
+  const location = { page:number, text:quote, boxes:[] };
+  if (!page || !quote) return location;
   const needle = compact(quote);
   const start = compact(page.B).indexOf(needle);
-  if (start < 0) return [];
+  if (start < 0 && page.A && compact(page.A).includes(needle)) {
+    // 扫描页只有系统识别带行框，也无需再搜索 PDF 文字层。
+    return { ...location, text:'', modelOnly:true };
+  }
+  if (start < 0 || !page.boxes) return location;
   const lines = page.B.split('\n');
   let end = 0;
-  return page.boxes.filter((_,i) => {
+  location.boxes = page.boxes.filter((_,i) => {
     const from = end;
     end += compact(lines[i]).length;
     return end > start && from < start + needle.length;
   });
+  return location;
 }
 
 export function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, detail, back, side }) {
@@ -35,7 +41,7 @@ export function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, d
     return false;
   });
   const current = pages?.[page-1];
-  const location = useMemo(() => ({ page:number, text:focus?.quote ?? '', boxes:highlight(current,focus?.quote) }),
+  const location = useMemo(() => quoteLocation(number,current,focus?.quote),
     [number,current,focus]);
   useEffect(() => {
     const controller = new AbortController();
@@ -62,6 +68,7 @@ export function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, d
           tab={{ ...source, name:file.name, protected:true, version:rec.version, stamp, location }} />)}
     </div>
     {!detail && focus && <div className="bf-small"><b>{focus.name} · {side || '第 '+page+' 页'}</b>　<mark>{focus.quote}</mark>
+      {location.modelOnly && <span className="bf-warn">　系统识别未读到此处</span>}
       {back && link('返回核对项',back)}</div>}
   </aside>;
 }
@@ -71,22 +78,24 @@ export function FileDownload({ asset, title }) {
     download={title.replace(/\.[^.]+$/u, '') + (/\.pdf$/iu.test(asset.file) ? '.pdf' : '.png')}>下载</a>;
 }
 
-export function statusPill(status = '未识别') {
+export function statusPill(status = '未识别', files) {
   const tone = status.startsWith('已确认') ? 'bf-pill-green'
     : status === '识别中' ? 'bf-pill-blue'
     : status === '识别失败' || status === '已过期' ? 'bf-pill-red'
     : status === '待确认' ? 'bf-pill-amber' : '';
-  return pill(status, tone);
+  return <>{pill(status, tone)}{files?.map(file => file.resolutionWarning &&
+    <small key={file.file} className="bf-warn">{files.length > 1 && file.side && file.side+'　'}{file.resolutionWarning}</small>)}</>;
 }
 
-export function IntakeActions({ kind, name, file, rec, run, reload, api, review, busy, hideStatus }) {
-  if (rec?.status.startsWith('待上传')) return statusPill(rec.status);
+export function IntakeActions({ kind, name, file, rec, run, reload, api, review, busy, hideStatus, side }) {
+  const status = statusPill(rec?.status, side ? rec.files.filter(f=>f.side===side) : rec?.files);
+  if (rec?.status.startsWith('待上传')) return status;
   const ref = refOf(kind,name,rec,file);
   function request(operation) {
     return run(async () => { await api(operation,ref); await reload(); });
   }
   return <div className="bf-row">
-    {!hideStatus && statusPill(rec?.status)}
+    {!hideStatus && status}
     {rec?.status === '识别中' ? link('取消识别',() => request('recognizeCancel'),{disabled:busy}) :
       rec?.anchors ? link('核对字段 ›',review,{disabled:busy}) :
         link(rec ? '重试识别' : '开始识别',() => request('recognizeStart'),{disabled:busy})}
@@ -331,7 +340,7 @@ export function ReviewEditor(props) {
       {id && ' · '+(rec.representative==='代表证件'?'法定代表人':rec.representative || '人员')+' '+(draft.anchors.find(a=>a.name==='姓名')?.value || '')}</h2>
       {id && pill('身份证件')}
       {!creating && rec.representative !== '授权代表' && <span className="bf-muted">所属主体　{props.profile?.name}</span>}
-      {statusPill((isCase || id) && dirty?'待确认':draft.status)}
+      {statusPill((isCase || id) && dirty?'待确认':draft.status,rec.files)}
       {detail && link('核对字段 ›',edit)}{btn('返回列表',close,{small:true})}</div>
     {!detail && <div className="bf-row">
       {!isCase && !rec.representative && <label>识别类型　<select value={draft.type} className="bf-input" disabled={!info} onChange={e=>changeType(e.target.value)}>

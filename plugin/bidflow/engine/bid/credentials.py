@@ -256,11 +256,12 @@ def id_card(original, scans, uploads, sources, *, same_image, remove=None):
         if side not in ID_SIDES:
             raise ValueError('请分别指定身份证正面、反面。')
         src = manage._attachment(token, uploads)
-        if rec.page_count(src) != 1:
+        info = rec.file_info(src)
+        if info['count'] != 1:
             raise ValueError('身份证每面只能上传一张图片或单页 PDF。')
         file = uuid4().hex + src.suffix.lower()
         sources[file] = src
-        files[side] = dict(file=file, name=src.name, count=1, side=side)
+        files[side] = dict(file=file, name=src.name, side=side, **info)
     if same_image and back in files:
         raise ValueError('合图只用正面栏，请先删除反面。')
     result = intake._new_recognition([files[side] for side in ID_SIDES if side in files])
