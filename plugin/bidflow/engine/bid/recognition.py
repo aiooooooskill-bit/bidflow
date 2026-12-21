@@ -118,7 +118,7 @@ def statement_task(path, number, kind, page):
         '按原表从上到下逐行抄全，包括无金额的行、合计和分组标题。左右并排的表先抄完左栏，再抄右栏，共用金额列。'
         '科目照原文抄，不改名。仅分组标题的值写空数组，其余每行的值按列顺序逐格写，个数必须等于列数。'
         '金额写字符串，保留负号、括号、千分位、小数位和横线。空白格写 null，看不清的字符逐字写 □。不要猜测、计算或补全。')
-    return {'image': base64.b64encode(data).decode(), 'mediaType': 'image/jpeg', 'prompt': prompt, 'max_tokens': 8192,
+    return {'image': base64.b64encode(data).decode(), 'mediaType': 'image/jpeg', 'prompt': prompt,
             'stage': f'第 {page} 页{kind}读表', 'context': {'statement': kind, 'page': page}}
 
 

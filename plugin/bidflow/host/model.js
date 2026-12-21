@@ -36,19 +36,20 @@ export function currentRoute(ctx, config) {
   };
 }
 
-export async function streamOnce(ctx, route, maxTokens, parts, signal, image) {
+export async function streamOnce(ctx, route, parts, signal, image) {
   await ctx.acquire?.(signal);
   try {
     signal.throwIfAborted();
-    return await readStream(ctx, route, maxTokens, parts, signal, image);
+    return await readStream(ctx, route, parts, signal, image);
   } finally {
     ctx.release?.();
   }
 }
 
-async function readStream(ctx, { provider, model, effort }, maxTokens, parts, signal, image) {
+async function readStream(ctx, { provider, model, effort }, parts, signal, image) {
+  // 上下文窗口和输出上限由 DSH 根据模型配置决定。
   const call = await ctx.llm.prepareCall({
-    provider, model, maxTokens, ...(effort ? { reasoningEffort: effort } : {}),
+    provider, model, ...(effort ? { reasoningEffort: effort } : {}),
   }, signal);
   signal.throwIfAborted();
   const messages = parts.map(text => ({ role: 'user', content: [{ type: 'text', text }] }));
@@ -76,15 +77,15 @@ async function readStream(ctx, { provider, model, effort }, maxTokens, parts, si
   return result;
 }
 
-export async function ask(ctx, route, maxTokens, parts, signal, timeoutMs) {
+export async function ask(ctx, route, parts, signal, timeoutMs) {
   let elapsedMs = 0;
   for (const attempt of [1, 2]) {
     signal.throwIfAborted();
     const started = performance.now();
     const timeout = AbortSignal.timeout(timeoutMs);
     try {
-      const value = await streamOnce(ctx, route, maxTokens, parts, AbortSignal.any([signal, timeout]));
-      if (maxTokens !== 1 && !value.text.trim()) throw new Error('模型未返回答案文本。');
+      const value = await streamOnce(ctx, route, parts, AbortSignal.any([signal, timeout]));
+      if (!value.text.trim()) throw new Error('模型未返回答案文本。');
       elapsedMs += performance.now() - started;
       return { ...value, seconds: elapsedMs / 1000 };
     } catch (error) {

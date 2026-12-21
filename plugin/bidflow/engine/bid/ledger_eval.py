@@ -82,8 +82,8 @@ def offline(directory, gold):
               ','.join(e['no'] for e in diff['entries']) or '—', sep='\t')
 
 
-def post(messages, max_tokens):
-    body = json.dumps({'model': MODEL, 'messages': messages, 'max_tokens': max_tokens, 'temperature': 0})
+def post(messages):
+    body = json.dumps({'model': MODEL, 'messages': messages, 'temperature': 0})
     conn = http.client.HTTPConnection('127.0.0.1', 8000, timeout=3600)
     try:
         conn.request('POST', '/v1/chat/completions', body, {'Content-Type': 'application/json'})
@@ -100,7 +100,7 @@ def run_ledger(pr, conc):
     tasks = steps.ledger_tasks(pr)
 
     def ask(task):
-        text = post([prefix, {'role': 'user', 'content': task['doc']}], 32768)
+        text = post([prefix, {'role': 'user', 'content': task['doc']}])
         return steps.ledger_check(pr, task, text)
 
     def run(task):
@@ -111,7 +111,6 @@ def run_ledger(pr, conc):
         return entries + extra, 1, remaining
 
     start = time.monotonic()
-    post([prefix], 1)
     with cf.ThreadPoolExecutor(conc) as pool:
         results = list(pool.map(run, tasks))
     info = {'wall_s': round(time.monotonic() - start, 1), 'tasks': len(tasks),

@@ -25,7 +25,7 @@ export async function recognizeCreation(ctx, config, prompt, check, signal) {
     const route = qwenRoute(ctx, config);
     for (let i = 0; i < 2; i++) {
       const start = performance.now();
-      const { text, finish, reasoningChars } = await streamOnce(ctx, route, 8192, [question],
+      const { text, finish, reasoningChars } = await streamOnce(ctx, route, [question],
         AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]));
       signal.throwIfAborted();
       const attempt = { answer: text, finish: finish.kind, reasoningChars, ms: Math.round(performance.now() - start) };
@@ -67,8 +67,8 @@ export function recognitionQueue(ctx, config, engine, lifetime) {
       for (let attempt = 0; attempt < 2; attempt++) {
         signal.throwIfAborted();
         const timeout = AbortSignal.timeout(config.timeoutMs);
-        const { text, finish, reasoningChars } = await streamOnce(ctx, route, task.max_tokens ?? (task.image && !attempt ? 4096 : 8192),
-          [question], AbortSignal.any([signal, timeout]), image);
+        const { text, finish, reasoningChars } = await streamOnce(ctx, route, [question],
+          AbortSignal.any([signal, timeout]), image);
         signal.throwIfAborted();
         answers.push({ stage, attempt: attempt + 1, finish: finish.kind, reasoningChars, answer: text });
         try {

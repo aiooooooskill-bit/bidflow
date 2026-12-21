@@ -16,8 +16,8 @@ DEFAULT_URL = 'http://127.0.0.1:8000/v1/chat/completions'
 DEFAULT_MODEL = 'ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF:IQ3_XXS'
 
 
-def _request(url, model, temperature, parts, max_tokens):
-    body = {'model': model, 'temperature': temperature, 'max_tokens': max_tokens,
+def _request(url, model, temperature, parts):
+    body = {'model': model, 'temperature': temperature,
             'messages': [{'role': 'user', 'content': text} for text in parts]}
     req = Request(url, json.dumps(body, ensure_ascii=False).encode('utf-8'),
                   {'Content-Type': 'application/json'}, method='POST')
@@ -36,8 +36,6 @@ def _request(url, model, temperature, parts, max_tokens):
         except (ValueError, UnicodeError) as e:
             raise ValueError('模型接口返回了无效的 JSON') from e
         time.sleep(1)
-    if max_tokens == 1:
-        return '', time.monotonic() - start
     try:
         answer = data['choices'][0]['message']['content']
     except (KeyError, IndexError, TypeError) as e:
@@ -77,7 +75,6 @@ def run(name, *, until=None, conc=4, url=DEFAULT_URL, model=DEFAULT_MODEL, tempe
         engine.project_meta(name, {'run_intent': 'running'})
     request = partial(_request, url, model, temperature)
     inflight = {}
-    warmed = None
     errors = []
     with ThreadPoolExecutor(max_workers=conc) as pool:
         while True:
@@ -85,22 +82,15 @@ def run(name, *, until=None, conc=4, url=DEFAULT_URL, model=DEFAULT_MODEL, tempe
             if free and not errors:
                 batch = engine.lease(name, free, allowed=allowed, isolated=isolated)
                 tasks = batch['tasks']
-                shared = next((t['prefix_hash'] for t in tasks if t['prefix_hash']), None)
-                if shared:
-                    pref = engine.prefix(name)
-                    try:
-                        if pref['hash'] != shared:
-                            raise ValueError('全文前缀已变化，请重新运行')
-                        if shared != warmed:
-                            _, seconds = request([pref['text']], 1)
-                            warmed = shared
-                            print(f'全文前缀预热完成（{seconds:.1f} 秒）', flush=True)
-                    except ValueError as e:
-                        errors.append(f'全文前缀预热失败（{e}）')
-                        tasks = []
+                pref = engine.prefix(name) if any(t['prefix_hash'] for t in tasks) else None
+                if any(t['prefix_hash'] and t['prefix_hash'] != pref['hash'] for t in tasks):
+                    for task in tasks:
+                        engine.release(name, task['key'])
+                    errors.append('全文前缀已变化，请重新运行')
+                    tasks = []
                 for task in tasks:
                     parts = [pref['text'], task['prompt']] if task['prefix_hash'] else [task['prompt']]
-                    future = pool.submit(request, parts, task['max_tokens'])
+                    future = pool.submit(request, parts)
                     inflight[future] = task['key']
             if not inflight:
                 if errors:

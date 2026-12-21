@@ -408,13 +408,6 @@ def _poll(pr, st, allowed, notices, read_answers, save):
                 pr.log('stale', step=name, task=tid)
 
 
-def _max_tokens(name, task):
-    count = len(task['items'])
-    if name not in SHARED and name != 'map':
-        return max(32768, 16384 + 200 * count)
-    return 16384 + (40 if name in ('label', 'map') else 200) * count
-
-
 def _interpret_redo(st):
     return next((name for name in ('facts', 'ledger', 'focus') if 'redo' in st['steps'][name]), None)
 
@@ -482,8 +475,7 @@ def _lease(pr, st, limit, allowed, save, *, legacy=False, interpret_only=False, 
         if legacy and shared:
             pr.write_text(pref['text'] + '\n\n' + prompt, 'tasks', name, f'{tid}.md')
         picked.append({'key': f'{name}/{tid}', 'step': name, 'id': tid, 'attempt': task['attempt'],
-                       'prefix_hash': pref['hash'] if shared else None, 'prompt': prompt,
-                       'max_tokens': _max_tokens(name, task)})
+                       'prefix_hash': pref['hash'] if shared else None, 'prompt': prompt})
     for item in picked:
         name, tid = item['step'], item['id']
         steps[name]['tasks'][tid].update(status='leased', leased_at=time.time())
@@ -952,5 +944,5 @@ def report(name, *, since=None):
         retries = sum(bool(e.get('retry', e['missing'])) for e in answers)
         med = round(secs[len(secs) // 2]) if secs else 0
         lines.append(f'| {s["title"]} | {len(secs)} | {round(end - start)} | {med} | {retries} |')
-    lines.append(f'\n总墙钟：{round(ev[-1]["t"] - t_start)} 秒（含等待与前缀预热）')
+    lines.append(f'\n总墙钟：{round(ev[-1]["t"] - t_start)} 秒（含等待）')
     return '\n'.join(lines)

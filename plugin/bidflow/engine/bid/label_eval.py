@@ -21,15 +21,15 @@ from bid.library import atomic_file
 def evaluate(args):
     source = project.Project(args.project)
 
-    def post(messages, max_tokens):
-        body = json.dumps({'model': args.model, 'messages': messages, 'max_tokens': max_tokens,
+    def post(messages):
+        body = json.dumps({'model': args.model, 'messages': messages,
                            'temperature': args.temperature}).encode()
         req = urllib.request.Request(args.url, body, {'content-type': 'application/json'})
         with urllib.request.urlopen(req, timeout=3600) as response:
             return json.load(response)
 
     def run(task):
-        response = post([{'role': 'user', 'content': prefix}, {'role': 'user', 'content': task['doc']}], 32768)
+        response = post([{'role': 'user', 'content': prefix}, {'role': 'user', 'content': task['doc']}])
         return steps.label_check(source, task, response['choices'][0]['message'].get('content') or '')
 
     old_wiki = wiki.WIKI
@@ -64,7 +64,6 @@ def evaluate(args):
             wiki.pages.cache_clear()
 
     t0 = time.time()
-    post([{'role': 'user', 'content': prefix}], 1)
     with cf.ThreadPoolExecutor(args.conc) as pool:
         results = list(pool.map(run, tasks))
     pred = {key: set(value['types']) for got, _ in results for key, value in got.items()}

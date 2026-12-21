@@ -48,11 +48,9 @@ export function createScheduler(ctx, config, engine, onTransition) {
       step: task?.step, error: error?.message });
   }
 
-  async function warm(run, hash) {
-    const signal = run.controller.signal;
-    const prefix = await engine.prefix(run.project, signal);
+  async function loadPrefix(run, hash) {
+    const prefix = await engine.prefix(run.project, run.controller.signal);
     if (prefix.hash !== hash) throw new Error('全文前缀已变化，请重新启动运行。');
-    await ask(ctx, run.route, 1, [prefix.text], signal, config.timeoutMs);
     return prefix.text;
   }
 
@@ -63,13 +61,12 @@ export function createScheduler(ctx, config, engine, onTransition) {
       signal.throwIfAborted();
       const parts = [task.prompt];
       if (task.prefix_hash) {
-        // 同一运行中的共享题等待同一个预热请求。
         if (run.prefix?.hash !== task.prefix_hash) {
-          run.prefix = { hash: task.prefix_hash, ready: warm(run, task.prefix_hash) };
+          run.prefix = { hash: task.prefix_hash, ready: loadPrefix(run, task.prefix_hash) };
         }
         parts.unshift(await run.prefix.ready);
       }
-      const { text, seconds } = await ask(ctx, run.route, task.max_tokens, parts, signal, config.timeoutMs);
+      const { text, seconds } = await ask(ctx, run.route, parts, signal, config.timeoutMs);
       await engine.submit(run.project, task.key, text, seconds, signal);
       submitted = true;
       run.recent.unshift({ key: task.key, seconds, isRetry: task.attempt > 1 });

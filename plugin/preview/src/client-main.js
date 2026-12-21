@@ -47,7 +47,7 @@ const zh = {
   resultNotes: '备注（选填）', resultAmountHint: '万元/年', resultNotesHint: '如：综合排名第 1',
   resultHelp: '登记后计入总览“投标结果”统计，可随时修改。', save: '保存', cancel: '取消',
   won: '中标', lost: '未中标', not_submitted: '未递交', unregistered: '未登记',
-  waitingForYou: '待你处理', noPending: '现在没有要你处理的关口。', waitingGate: '{number} 等你处理',
+  waitingForYou: '待你处理', viewDetails: '查看详情', hideDetails: '收起', noPending: '现在没有要你处理的关口。', waitingGate: '{number} 等你处理',
   autoRunning: '另有 {count} 个项目正在自动运行，不需要你操作。', otherPaused: '另有 {count} 个暂停：{names}',
   daysLeft: '还有 {days} 天', overdue: '已过截止',
   goInterpret: '去确认解读', goOutline: '去确认目录', goPick: '去确认资料选用',
@@ -732,14 +732,17 @@ function homeState(item) {
 }
 
 function WaitingProjects({ t, projects, navigate, now }) {
+  const [shown, setShown] = useState(false);
   const open = projects.filter(item => groupFor(item) === 'open' && !item.error);
   const pending = open.filter(item => item.gate)
     .sort((a, b) => (b.meta?.created_at ?? 0) - (a.meta?.created_at ?? 0));
   const paused = open.filter(item => homeState(item) === 'paused');
   const running = open.filter(item => homeState(item) === 'running');
   return block('section', 'bf-stack',
-    block('h2', 'bf-h2', t('waitingForYou'), ' ', text('bf-warn', pending.length)),
-    pending.length ? block('div', 'bf-warm', pending.map(item => {
+    h('div', { className: 'bf-row' },
+      block('h2', 'bf-h2', t('waitingForYou'), ' ', text('bf-warn', pending.length)),
+      pending.length > 0 && button(t(shown ? 'hideDetails' : 'viewDetails'), () => setShown(!shown), { 'aria-expanded': shown })),
+    shown && (pending.length ? block('div', 'bf-warm', pending.map(item => {
       const [number, page, , label, go] = gateAt(item.gate);
       const deadline = item.fields?.deadline;
       return h('div', { key: item.name, className: 'bf-row bf-todo' },
@@ -749,8 +752,8 @@ function WaitingProjects({ t, projects, navigate, now }) {
         deadline && h('time', { className: 'bf-small bf-muted', title: deadline, dateTime: deadline.replace(' ', 'T') },
           deadlineLine(t, deadline, now)),
         link(t(go), () => navigate(page, item.name), { className: 'bf-button bf-primary' }));
-    })) : block('p', 'bf-card bf-todo-empty bf-empty', t('noPending')),
-    block('p', 'bf-med bf-muted', t('autoRunning', { count: running.length }),
+    })) : block('p', 'bf-card bf-todo-empty bf-empty', t('noPending'))),
+    shown && block('p', 'bf-med bf-muted', t('autoRunning', { count: running.length }),
       paused.length > 0 && t('otherPaused', { count: paused.length, names: paused.map(shortName).join('、') })));
 }
 

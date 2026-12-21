@@ -107,7 +107,7 @@ export function createLibrary(ctx, config, engine, files, lifetime) {
     const { prompt, context } = await call(operation + 'Task', form, signal);
     let question = prompt;
     for (let attempt = 1; ; attempt++) {
-      const { text } = await ask(ctx, route, 4096, [question], signal, config.timeoutMs);
+      const { text } = await ask(ctx, route, [question], signal, config.timeoutMs);
       try {
         return await call(operation + 'Check', { context, answer: text }, signal);
       } catch (error) {
