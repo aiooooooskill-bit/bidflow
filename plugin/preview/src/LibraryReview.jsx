@@ -24,7 +24,7 @@ function highlight(page, quote) {
   });
 }
 
-function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, detail, back }) {
+export function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, detail, back }) {
   const [stamp] = useState(localMinute);
   const box = useRef(null);
   const [source,setSource] = useState(null);
@@ -49,7 +49,7 @@ function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, detail, 
   },[focus]);
   return <aside ref={box} className="bf-soft bf-stack bf-lib-reader">
     {detail && <div className="bf-chips">{rec.keys.map(key =>
-      btn(key.name + (key.page ? ' · 第 ' + key.page + ' 页' : ''), () => turn(key.page), {
+      btn(key.name, () => turn(key.page), {
         key:key.name, className:'bf-quiet', disabled:!key.page, 'aria-pressed':key.page===page }))}</div>}
     <div className="bf-row"><span className="bf-small bf-muted bf-grow">{file.name}</span>
       {btn('上一页', () => turn(page-1), {small:true,disabled:page<=1})}
@@ -59,7 +59,7 @@ function Reader({ t, reader, kind, name, rec, page, turn, pages, focus, detail, 
         <PreviewFile key={file.file} t={t} api={reader.api} lifetime={reader.lifetime}
           tab={{ ...source, name:file.name, protected:true, version:rec.version, stamp, location }} />)}
     </div>
-    {focus && <div className="bf-small"><b>{focus.name} · 第 {page} 页</b>　<mark>{focus.quote}</mark>
+    {!detail && focus && <div className="bf-small"><b>{focus.name} · 第 {page} 页</b>　<mark>{focus.quote}</mark>
       {back && link('返回核对项',back)}</div>}
   </aside>;
 }
@@ -69,7 +69,7 @@ export function FileDownload({ asset, title }) {
     download={title.replace(/\.[^.]+$/u, '') + (/\.pdf$/iu.test(asset.file) ? '.pdf' : '.png')}>下载</a>;
 }
 
-function statusPill(status = '未识别') {
+export function statusPill(status = '未识别') {
   const tone = status.startsWith('已确认') ? 'bf-pill-green'
     : status === '识别中' ? 'bf-pill-blue'
     : status === '识别失败' || status === '已过期' ? 'bf-pill-red'
@@ -77,13 +77,13 @@ function statusPill(status = '未识别') {
   return pill(status, tone);
 }
 
-export function IntakeActions({ kind, name, file, rec, run, reload, api, review, busy }) {
+export function IntakeActions({ kind, name, file, rec, run, reload, api, review, busy, hideStatus }) {
   const ref = refOf(kind,name,rec,file);
   function request(operation) {
     return run(async () => { await api(operation,ref); await reload(); });
   }
   return <div className="bf-row">
-    {statusPill(rec?.status)}
+    {!hideStatus && statusPill(rec?.status)}
     {rec?.status === '识别中' ? link('取消识别',() => request('recognizeCancel'),{disabled:busy}) :
       rec?.anchors ? link('核对字段 ›',review,{disabled:busy}) :
         link(rec ? '重试识别' : '开始识别',() => request('recognizeStart'),{disabled:busy})}
@@ -91,17 +91,24 @@ export function IntakeActions({ kind, name, file, rec, run, reload, api, review,
   </div>;
 }
 
-export function MultiUpload({ accept, label, submit, upload, run, busy, drop=false }) {
+export function MultiUpload({ accept, label, submit, upload, run, busy, drop=false, onError }) {
   const input = useRef(null);
   const [over,setOver] = useState(false);
   const send = list => {
     const files = Array.from(list);
     if (!files.length || busy) return;
     run(async () => {
+      onError?.('');
       const tokens = [];
       for (const file of files) {
         if (!accept.split(',').includes('.'+file.name.split('.').at(-1).toLowerCase())) throw Error('文件格式不支持。');
-        tokens.push((await upload(file)).token);
+        try {
+          tokens.push((await upload(file)).token);
+        } catch (error) {
+          if (!onError) throw error;
+          onError(error.message);
+          return;
+        }
       }
       await submit(tokens);
     });
@@ -133,7 +140,7 @@ export function ContractFiles(props) {
       const start = end+1;
       end+=f.count;
       return <div key={f.file} className="bf-row"><span className="bf-grow">{f.name}</span>
-        <small className="bf-small bf-muted">第 {start}{end>start ? '–'+end : ''} 页</small>
+        {!queue && !props.detail && <small className="bf-small bf-muted">第 {start}{end>start ? '–'+end : ''} 页</small>}
         <FileDownload asset={assetOf('业绩',name,f.file)} title={f.name}/>
         {rec.files.length>1 && <>
           {btn('上移',()=>reorder(i,-1),{className:'bf-quiet',small:true,disabled:busy||!i,'aria-label':'上移 '+f.name})}
@@ -150,7 +157,8 @@ export function ContractFiles(props) {
             <img src={thumbnailUrl(asset)} alt={f.name}/></button>
           <span className="bf-grow">{f.name}　<small>上传于 {f.time}</small></span>
           <FileDownload asset={asset} title={f.name}/>
-          {link('删除',()=>run(()=>change('invoiceDelete',{file:f.file})),{className:'bf-danger',disabled:busy})}</div>;
+          {link('删除',()=>props.open({kind:'delete',operation:'invoiceDelete',form:{name,file:f.file},
+            title:'删除“'+f.name+'”？',description:'将删除发票原件和附件记录，保留合同。'}),{className:'bf-danger',disabled:busy})}</div>;
       })}
       <small className="bf-muted">可选，支持多张。只保存原件，不识别、不核对，随业绩删除。</small>
     </>}
@@ -214,7 +222,7 @@ export function ReviewEditor(props) {
     api('reviewRead',ref,controller.signal).then(value=>{
       if (controller.signal.aborted) return;
       setInfo(value);
-      if (!restored) locate(props.citation ?? (isCase ? rec.anchors.find(a=>a.name==='合同金额') : rec.anchors.find(a=>a.reason && a.page) || rec.anchors[0]));
+      if (!restored) locate(isCase ? rec.anchors.find(a=>a.name==='合同金额') : rec.anchors.find(a=>a.reason && a.page) || rec.anchors[0]);
     }).catch(e=>{ if (!controller.signal.aborted) setError(e.message); });
     return ()=>controller.abort();
   },[rec.version,detail]);
@@ -223,24 +231,26 @@ export function ReviewEditor(props) {
     if (!checking) return;
     const controller = new AbortController();
     const timer = setTimeout(()=>{
-      api('reviewSave',{...ref,changes:{...rec,type:draft.type,anchors:draft.anchors},preview:true},controller.signal)
+      api('reviewSave',{...ref,changes:draft,preview:true},controller.signal)
         .then(result=>{
           if (controller.signal.aborted) return;
-          setDraft(old=>({...old,anchors:result.anchors}));
+          setDraft(old=>({...old,anchors:result.anchors,extra:result.extra,reason:result.reason}));
           setError('');
         }).catch(e=>{if (!controller.signal.aborted) setError(e.message);})
         .finally(()=>{if (!controller.signal.aborted) setChecking(false);});
     },350);
     return ()=>{ clearTimeout(timer); controller.abort(); };
-  },[checking,draft.type,draft.anchors]);
+  },[checking,draft.type,draft.anchors,draft.extra]);
   const change = next => {
-    if (next.anchors !== draft.anchors) setChecking(true);
+    if (next.anchors !== draft.anchors || next.extra !== draft.extra) {
+      setChecking(!next.extra?.some(a=>!a.name.trim() || !a.value.trim()));
+    }
     setDirty(true);
     approve(false);
     setDraft(next);
   };
   const changeType = type => {
-    const anchors = Object.keys(info.fields).filter(name=>!info.only[name] || info.only[name]===type)
+    const anchors = Object.keys(info.fields).filter(name=>!info.only[name] || info.only[name].includes(type))
       .map(name=>draft.anchors.find(a=>a.name===name) || rec.anchors.find(a=>a.name===name)
         || {name,value:'',page:null,quote:''});
     change({...draft,type,anchors});
@@ -257,7 +267,7 @@ export function ReviewEditor(props) {
     await reload();
     close();
   });
-  const issues = [...draft.anchors,...draft.keys ?? []].filter(a=>a.reason).length;
+  const issues = [draft,...draft.anchors,...draft.keys ?? [],...draft.extra ?? []].filter(a=>a.reason).length;
   const adopt = isCase || issues>0;
   const saveVisible = isCase || dirty || draft.status==='待确认';
   const cite = a => <button type="button" className={a.page ? 'bf-location-link' : 'bf-button bf-compact'}
@@ -276,9 +286,13 @@ export function ReviewEditor(props) {
       {detail ? <span>{a.value||'未提供'}</span> : mode==='审计' ? <select {...attrs}><option value="">未提供</option>
         <option>是</option><option>否</option></select> : extra ?
         <textarea {...attrs} rows={1} required /> : <input {...attrs} type={mode==='日期'?'date':'text'} placeholder="可留空" />}
-      {!detail && cite(a)}
-      {extra && !detail && link('删除',()=>change({...draft,extra:draft.extra.filter((_,j)=>i!==j)}),{className:'bf-danger'})}
-      {a.reason && <small className="bf-warn">{a.reason}</small>}
+      {!detail && (a.value || a.reason) && cite(a)}
+      {extra && !detail && link('删除',()=>props.open({
+        kind:'delete',title:'删除“'+(a.name || '关键属性')+'”？',
+        description:'将从本次核对中移除该属性及其摘句，保存确认后生效。原件保留。',
+        confirm:()=>change({...draft,extra:draft.extra.filter((_,j)=>i!==j)}),
+      }),{className:'bf-danger'})}
+      {!detail && a.reason && <small className="bf-warn">{a.reason}</small>}
     </div>;
   });
   return <section className="bf-stack bf-med bf-lib-review">
@@ -289,6 +303,7 @@ export function ReviewEditor(props) {
     {!detail && <div className="bf-row">
       {!isCase && !rec.representative && <label>识别类型　<select value={draft.type} className="bf-input" disabled={!info} onChange={e=>changeType(e.target.value)}>
         {(info?.types || [draft.type]).map(v=><option key={v}>{v}</option>)}</select></label>}
+      {draft.reason && <span className="bf-warn">{draft.reason}，上传栏位要求{draft.expected.join('或')}。请修改类型或核对后采纳。</span>}
       {draft.unclear>0 && <span className="bf-warn">原文有 {draft.unclear} 处看不清</span>}
       <span className={issues?'bf-warn':'bf-green'}>{checking ? '核对中…' : issues ? issues+' 项需核对' : '全部核对通过'}</span>
       {isCase ? '业绩涉及金额，一律人工确认' : draft.status==='已确认（自动）' && !dirty ? '无需勾选，项目可直接使用。' : '重新核对保留人工确认结果。'}
@@ -313,7 +328,7 @@ export function ReviewEditor(props) {
     {!detail && isCase && <div className="bf-row"><b>证明页</b>{draft.keys.map((a,i)=><label key={a.name}>
       {a.name}　{a.page>0 && a.page<=total(rec) && cite(a)} <input aria-label={a.name} className="bf-input" type="number" min="1" max={total(rec)} required value={a.page??''}
         onChange={e=>{ const n=e.target.valueAsNumber; put('keys',i,{page:n||null,value:e.target.value,quote:''}); }}/>
-      {a.reason && <small className="bf-warn">{a.reason}</small>}</label>)}</div>}
+      {!detail && a.reason && <small className="bf-warn">{a.reason}</small>}</label>)}</div>}
     {!detail && saveVisible && <div className="bf-row">
       {adopt && <label><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/> 我已核对原页，采纳以上内容</label>}
       <span className="bf-grow bf-muted">{dirty && '有修改尚未保存'}</span>

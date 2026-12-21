@@ -64,7 +64,7 @@ export function ProjectFields({ t, subjects, representatives, subject, represent
     h('select', { className: 'bf-input', value, required: true, disabled, onChange: e => update(e.target.value) }, children));
   return h(Fragment, null,
     select('投标主体', subject, subject => patch({ subject }), subjects.length
-      ? subjects.map(name => h('option', { key: name }, name)) : h('option', { value: '' }, t('noBidder'))),
+      ? [!subject && h('option',{key:'',value:'',disabled:true},'请选择投标主体'),...subjects.map(name => h('option', { key: name }, name))] : h('option', { value: '' }, t('noBidder'))),
     select(t('agentLabel'), representative, representative => patch({ representative }), [
       h('option', { key: '', value: '', disabled: true }, t('agentSelect')),
       h('option', { key: 'self', value: '不委托' }, t('agentNone')),
@@ -78,7 +78,7 @@ export function ProjectFields({ t, subjects, representatives, subject, represent
 export function ProjectSettings({ t, data, busy, mutate }) {
   const [draft, setDraft] = useState({});
   const [saved, setSaved] = useState(false);
-  const fields = { subject: data.subject, representative: data.representative ?? '', bidDate: data.values.日期 ?? '', ...draft };
+  const fields = { subject: data.warnings.投标主体 ? '' : data.subject, representative: data.representative ?? '', bidDate: data.values.日期 ?? '', ...draft };
   const reselect = fields.subject !== data.subject || fields.representative !== data.representative;
   const disabled = !data.editable || busy;
   return h('form', { className: 'bf-card bf-stack bf-new-card bf-settings', onSubmit: e => {
@@ -90,6 +90,7 @@ export function ProjectSettings({ t, data, busy, mutate }) {
   h(ProjectFields, { t, ...data, ...fields, disabled, patch: changes => {
     setDraft(old => ({ ...old, ...changes })); setSaved(false);
   } }),
+  data.warnings.投标主体 && block('p', 'bf-warn bf-med', data.warnings.投标主体),
   data.warnings.授权代表 && block('p', 'bf-warn bf-med', data.warnings.授权代表),
   !data.editable && block('p', 'bf-muted bf-med', t('settingsReadOnly')),
   data.reselect && reselect && block('p', 'bf-warn bf-med', t('settingsReset')),

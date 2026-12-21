@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { btn, link, matches, pill, scanAccept } from './LibraryUI.js';
+import { btn, matches, pill, scanAccept } from './LibraryUI.js';
 import { IntakeActions, MultiUpload, ReviewEditor } from './LibraryReview.jsx';
 
 export function Representative({role, row, review, ...props}) {
   const { profile, run, api, reload, busy, go } = props;
   const [contact, edit] = useState(row?.contact ?? {});
   const rec = row?.recognition;
+  const fields = rec?.status.startsWith('已确认') && Object.fromEntries(rec.anchors.map(a=>[a.name,a.value]));
   const [samePage, setSamePage] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const save = async changes => {
     const result = await api('representativeSave', {
       role, ...(role === '法定代表人' ? {owner:profile.id} : {}),
@@ -17,13 +19,18 @@ export function Representative({role, row, review, ...props}) {
   };
   return <div className="bf-stack bf-credential">
     {row && <>
-      <div className="bf-row"><b>{row.name || '姓名待核对'}</b>
+      <div className="bf-row">
         <IntakeActions {...props} kind="人员证件" name={row.id} rec={rec} review={()=>review(row)}/></div>
       {row.warning && <div className="bf-notice">{row.warning}，项目保留相关占位。</div>}
-      {rec.anchors && <div className="bf-row">
-        {rec.anchors.filter(a=>a.name!=='持证人').map(a=>
-          <span key={a.name}>{a.name}　{a.value || '待补'} {a.page && link('第 '+a.page+' 页',()=>review(row,a))}</span>)}
-      </div>}
+      {fields && <table className="bf-table bf-rep-table"><tbody>
+        <tr><th scope="row">姓名</th><td>{fields.姓名 || '未填'}</td></tr>
+        {row.details.性别 && row.details.出生日期 ? <>
+          <tr><th scope="row">性别</th><td>{row.details.性别}</td></tr>
+          <tr><th scope="row">出生日期</th><td>{row.details.出生日期}</td></tr>
+        </> : <tr><td colSpan={2} className="bf-muted">身份证号无法推算性别和出生日期，请核对号码</td></tr>}
+        <tr><th scope="row">公民身份号码</th><td>{fields.公民身份号码?.replace(/^(.{4}).+(.{4})$/u,'$1**********$2') || '未填'}</td></tr>
+        <tr><th scope="row">有效期至</th><td>{fields.有效期至 || '未填'}</td></tr>
+      </tbody></table>}
       <div className="bf-contact">{['职务','手机','邮箱'].map(k=><label key={k}>{k}
         <input className="bf-input" value={contact[k] ?? ''} aria-label={(row.name || role)+k}
           onChange={e=>edit({...contact,[k]:e.target.value})}/></label>)}</div>
@@ -31,8 +38,12 @@ export function Representative({role, row, review, ...props}) {
     </>}
     <label className="bf-small"><input type="checkbox" checked={samePage} disabled={busy}
       onChange={e=>setSamePage(e.target.checked)}/> 正反面在同一页</label>
-    <MultiUpload {...props} accept={scanAccept} label={row?'重新上传身份证正反面':'上传'+role+'身份证正反面'}
-      submit={uploads=>save({uploads, samePage})}/>
+    <MultiUpload {...props} onError={setUploadError} accept={scanAccept} label={row?'重新上传身份证正反面':'上传'+role+'身份证正反面'}
+      submit={async uploads=>{
+        setUploadError('');
+        try { await save({uploads, samePage}); } catch (error) { setUploadError(error.message.replace(/^bid library（资料库）失败：/u,'')); }
+      }}/>
+    {uploadError && <p className="bf-alert" role="alert">{uploadError}</p>}
   </div>;
 }
 
@@ -44,9 +55,9 @@ export function AgentPage(props) {
   const selected = route.record === '' ? null : agents.find(a=>a.id===route.record) ?? agents[0];
   const rows = agents.filter(a=>matches(query, a.name, ...Object.values(a.contact)));
   if (viewer) {
-    const { row, citation } = viewer;
+    const row = viewer;
     return <ReviewEditor {...props} kind="人员证件" name={row.id} rec={row.recognition}
-      citation={citation} close={()=>show(null)}/>;
+      close={()=>show(null)}/>;
   }
   const remove = () => open({
     kind:'delete', operation:'agentDelete', form:{id:selected.id, version:selected.recognition.version},
@@ -76,7 +87,7 @@ export function AgentPage(props) {
       </div>
       <span className="bf-med bf-muted">上传身份证正反面图片或 PDF，双面合在一页时请勾选，核对通过后自动确认。{selected && '换证后，已选用此人的项目需回项目设置重新选择。'}</span>
       <Representative {...props} key={selected?.id} row={selected} role="授权代表"
-        review={(row,citation)=>show({row,citation})}/>
+        review={show}/>
     </main>
   </div>;
 }

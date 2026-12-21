@@ -325,11 +325,8 @@ def document_info(path, kind, stored=None, *, valid_owners=None):
     defaults = readme.read_text('utf-8').splitlines() if readme.is_file() and not readme.is_symlink() else []
     title = path.stem
     sample = any(line.startswith(f'- `{kind}/`') and '测试' in line for line in defaults)
-    year = re.search(r'(?:19|20)\d{2}', title)
-    doc_type = ('财务报表' if kind == '财务' else '查询截图' if re.search('查询|截图', title)
-                else '证照' if re.search('执照|许可证', title) else '认证' if re.search('ISO|CMMI|认证', title, re.I) else '证明')
-    info = {'title': title, 'type': doc_type, 'sample': sample, 'expires': '', 'queried': '',
-            'year': year[0] if year else '', 'audit': False, **stored.get(path.name, {})}
+    info = {'title': title, 'type': '', 'sample': sample, 'expires': '', 'queried': '',
+            'year': '', 'audit': False, **stored.get(path.name, {})}
     rec = info.get('recognition', {})
     if valid_owners is None:
         valid_owners = owners()
@@ -339,7 +336,9 @@ def document_info(path, kind, stored=None, *, valid_owners=None):
         if not matches_schema(kind, rec):
             info.pop('recognition')
             info.pop('comparison', None)
-            info.update(type=rec['type'], status='字段定义已变更，请替换原件', obsolete=True)
+            info.update(status='字段定义已变更，请替换原件', obsolete=True)
+            return info
+        if not recognized(rec):
             return info
         fields = {r['name']: r['value'] for r in rec['anchors']}
         info.update(type=rec['type'], expires=fields.get('有效期至', ''), queried=fields.get('查询日期', ''),
@@ -396,8 +395,9 @@ def _catalog(include_pending):
                                               '审计报告' if info['audit'] else '') if x)
             if usable:
                 rec = info['recognition']
+                searchable = rec['anchors'] if kind == '财务' else rec['anchors'] + rec['extra']
                 details = ' · '.join(filter(None, [details, rec['type'], *(
-                    r['name'] + '：' + r['value'] for r in rec['anchors'] + rec.get('extra', []) if r['value'])]))
+                    r['name'] + '：' + r['value'] for r in searchable if r['value'])]))
             out[info['id']] = {'kind': kind, 'category': kind, 'path': f, 'title': info['title'],
                                'line': details, 'info': info}
     return out

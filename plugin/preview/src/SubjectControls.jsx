@@ -12,27 +12,11 @@ export function SubjectSelect({ profiles, value, change, label = '所属主体',
 }
 
 const title = row => row.title || row.fields?.项目名称 || row.recognition?.files[0].name || row.name;
-const compare = (a, b) => a.normalize('NFKC').replace(/\s/gu, '') === b.normalize('NFKC').replace(/\s/gu, '');
-
-export function Identity({ rec, profile, person, preview }) {
-  const field = rec?.anchors?.find(a => a.name === rec.identity);
-  if (!field || !profile) return null;
-  const { name, value } = field;
-  const hint = !value ? '未识别到' + name + '，请人工核对' : person ?
-    (compare(value, person) ? '与人员姓名一致' : '与人员姓名不一致') :
-    compare(value, profile.name) ? '与当前名称一致' : profile.aliases.some(s => compare(value, s)) ?
-      '与曾用名一致' : '与所属主体不一致';
-  const warn = preview ? !value || hint.includes('不一致') : field.reason;
-  return <div className={'bf-small bf-identity ' + (warn ? 'bf-notice' : 'bf-muted')}>
-    {name}　{value || '原件未列明'}<br/>{preview ? hint : field.reason || hint}
-  </div>;
-}
 
 export function OwnerDialog({ t, model, profiles, common, execute }) {
   const [owner, setOwner] = useState('');
   const { row, category } = model;
   const current = profiles.find(p => p.id === row.owner);
-  const target = profiles.find(p => p.id === owner);
   return <LibraryDialog t={t} {...common} title={current ? '改归主体' : '指定主体'}
     submitLabel={current ? '确认改归' : '确认指定'} disabled={!owner}
     submit={() => execute('assignOwner', { kind:category, name:row.name, file:row.file, binding:row.binding, owner })}>
@@ -40,14 +24,13 @@ export function OwnerDialog({ t, model, profiles, common, execute }) {
     <div className="bf-muted">{current ? '当前所属主体　' + current.name : '缺少所属主体，不能使用'}</div>
     <SubjectSelect profiles={profiles.filter(p => p !== current)} value={owner} change={setOwner}
       label={current ? '改归至' : '所属主体'}/>
-    {target && <Identity profile={target} rec={row.recognition} preview/>}
     {current && <div className="bf-notice">已选用这条资料的项目将保留原位置并暂停使用，请在项目中重新选择。
       {category === '业绩' && '业绩需要重新核对并勾选采纳。'}</div>}
     {row.sample && <div className="bf-muted">指定后仍需核对原件。正式投标前请替换测试样例。</div>}
   </LibraryDialog>;
 }
 
-export function SubjectBar({ data, profile, missing, assignment, go, route, choose, open, busy, move }) {
+export function SubjectBar({ data, profile, missing, assignment, go, route, choose, open, busy, move, removeDocument }) {
   const [expanded, expand] = useState(false);
   const assigned = assignment && data.profiles.find(p => p.id === assignment.owner);
   const samples = missing.filter((item, i) => missing.findIndex(m => m.kind === item.kind) === i);
@@ -73,6 +56,10 @@ export function SubjectBar({ data, profile, missing, assignment, go, route, choo
           {move(kind, row, '指定主体')}
           {row.file && link('替换扫描件', () => choose(scanAccept, file =>
             open({kind:'document', category:kind, row, file})), {disabled:busy})}
+          {row.file ? link('删除…',()=>removeDocument(row),{disabled:busy,className:'bf-danger'})
+            : link('删除…',()=>open({kind:'delete',operation:kind==='人员'?'personDelete':'caseDelete',
+              form:{name:row.name},title:'删除“'+title(row)+'”？',
+              description:kind==='人员'?'将删除人员档案、全部扫描件和识别结果，解除业绩关联。':'合同、全文和发票附件将一起删除。'}),{disabled:busy,className:'bf-danger'})}
         </div>)}
       {missing.length > samples.length && link(expanded ? '收起列表' : '展开全部 ' + missing.length + ' 份', () => expand(!expanded))}
     </div>}

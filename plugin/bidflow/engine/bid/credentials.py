@@ -1,6 +1,5 @@
 """主体证照与代表。原件、转写和识别版本由 intake 管理。"""
 from datetime import date
-import json
 import re
 from typing import NamedTuple
 import unicodedata
@@ -14,8 +13,8 @@ BANK = '开户许可证 / 基本存款账户信息'
 BANK_FIELDS = {'户名': '户名', '银行账号': '账号', '开户银行': '开户银行'}
 LEGAL, AGENT = '法定代表人', '授权代表'
 CONTACT = ('职务', '手机', '邮箱')
-PERSON_FIELDS = {role + suffix for role in (LEGAL, AGENT) for suffix in ('', '身份证号', *CONTACT)}
-EXTERNAL = (PERSON_FIELDS - {LEGAL}) | BANK_FIELDS.keys()
+PERSON_FIELDS = {role + suffix for role in (LEGAL, AGENT) for suffix in ('', '身份证号', '性别', '年龄', *CONTACT)}
+EXTERNAL = (PERSON_FIELDS - {LEGAL, LEGAL + '职务'}) | BANK_FIELDS.keys()
 REPRESENTATIVE_FOLDERS = {LEGAL: '代表证件', AGENT: '授权代表'}
 
 
@@ -55,7 +54,7 @@ def check_date(pr):
 
 
 def license_fields():
-    return [name for name, scope in rec.rules('资质')['only'].items() if scope == LICENSE]
+    return [name for name, scope in rec.rules('资质')['only'].items() if LICENSE in scope]
 
 
 def values(result):
@@ -93,9 +92,8 @@ def profile_values(path):
 
 def differences(path, result, *, replacing):
     old, new = profile_values(path), values(result)
-    edited = json.loads(library._meta(path).get('手改字段', '[]'))
-    return [{'field': k, 'current': old.get(k, ''), 'value': new[k], 'manual': k in edited}
-            for k in license_fields() if (replacing or old.get(k) or k in edited) and old.get(k, '') != new[k]]
+    return [{'field': k, 'current': old.get(k, ''), 'value': new[k]}
+            for k in license_fields() if (replacing or old.get(k)) and old.get(k, '') != new[k]]
 
 
 def _create(name):
@@ -119,6 +117,10 @@ def save_qualification(entries, file, *, choice=None):
         row.pop('comparison', None)
         if row.get('draft') and result.get('anchors'):
             raise ValueError('请上传营业执照。')
+        write_json(index, entries)
+        return
+    if not library.recognized(result):
+        row.pop('comparison', None)
         write_json(index, entries)
         return
     new = values(result)
@@ -146,31 +148,29 @@ def save_qualification(entries, file, *, choice=None):
             raise ValueError('原执照已变更，请取消本次换照后重传。')
         if not previous:
             row.pop('draft', None)
-        if library.recognized(result):
-            diff = differences(path, result, replacing=bool(previous))
-            if choice is None and (previous or diff):
-                row['comparison'] = True
-                if previous:
-                    write_json(index, entries)
-                    return
-            if choice is not None:
-                if diff != choice.get('expected'):
-                    raise ValueError('档案或证照已更新，请刷新后重新核对。')
-                row.pop('comparison', None)
-            selected = set(choice['accept'] if choice else [])
-            changed = {d['field'] for d in diff}
-            if not selected <= changed or any(not new[k] for k in selected):
-                raise ValueError('请选择有新值的差异项。')
-            retained = changed - selected
-            apply = {k: new[k] for k in license_fields() if k not in retained and new[k]}
+        diff = differences(path, result, replacing=bool(previous))
+        if choice is None and (previous or diff):
+            row['comparison'] = True
             if previous:
-                replaced = old_file
-                row['id'] = old['id']
-                entries.pop(old_file)
-            row.pop('draft', None)
-            row.pop('replaces', None)
-            old_text = path.read_text('utf-8')
-            _save_profile({'subject': subject, 'fields': apply}, retained=retained)
+                write_json(index, entries)
+                return
+        if choice is not None:
+            if diff != choice.get('expected'):
+                raise ValueError('档案或证照已更新，请刷新后重新核对。')
+            row.pop('comparison', None)
+        selected = set(choice['accept'] if choice else [])
+        changed = {d['field'] for d in diff}
+        if not selected <= changed or any(not new[k] for k in selected):
+            raise ValueError('请选择有新值的差异项。')
+        apply = {k: new[k] for k in license_fields() if (k not in changed or k in selected) and new[k]}
+        if previous:
+            replaced = old_file
+            row['id'] = old['id']
+            entries.pop(old_file)
+        row.pop('draft', None)
+        row.pop('replaces', None)
+        old_text = path.read_text('utf-8')
+        _save_profile({'subject': subject, 'fields': apply})
         write_json(index, entries)
     except (ValueError, OSError):
         if created:
@@ -218,6 +218,26 @@ def legal_for(owner, rows):
     return next((r for r in rows.values() if r['owner'] == owner and r['role'] == LEGAL), None)
 
 
+def check_id_pages(result, form):
+    if sum(item['count'] for item in result['files']) != (1 if form.get('samePage') is True else 2):
+        raise ValueError('请上传身份证正反面共两页，合在同一页时请勾选“正反面在同一页”并上传一页。')
+
+
+def id_details(number):
+    if not re.fullmatch(r'[1-9][0-9]{16}[0-9Xx]', number):
+        return {}
+    weights = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+    if '10X98765432'[sum(int(n) * w for n, w in zip(number, weights)) % 11] != number[-1].upper():
+        return {}
+    try:
+        birth = date.fromisoformat(number[6:14])
+    except ValueError:
+        return {}
+    if birth > date.today():
+        return {}
+    return {'性别': '男' if int(number[16]) % 2 else '女', '出生日期': birth.isoformat()}
+
+
 def representative(form, uploads):
     from . import intake, library_manage as manage
     role = form.get('role')
@@ -249,9 +269,7 @@ def representative(form, uploads):
             src = manage._attachment(token, uploads)
             files.append((uuid4().hex + src.suffix.lower(), src))
         result = intake.pending(files)
-        same = form.get('samePage') is True
-        if sum(item['count'] for item in result['files']) != (1 if same else 2):
-            raise ValueError('请上传身份证正反面共两页，合在同一页时请勾选“正反面在同一页”并上传一页。')
+        check_id_pages(result, form)
         if original and original['version'] != form.get('version'):
             raise ValueError('证件已更新，请刷新后重传。')
         row['recognition'] = result
@@ -274,13 +292,14 @@ def representative(form, uploads):
 
 
 def delete_agent(form):
+    from .library_manage import _delete_files, _originals
+    folder = REPRESENTATIVE_FOLDERS[AGENT]
     rows = representatives(AGENT)
     row = rows.pop(component(form.get('id')), None)
     if not row or row['recognition']['version'] != form.get('version'):
         raise ValueError('授权代表已变更，请刷新后再删除。')
-    write_json(library_path(AGENT, '_信息.json'), rows)
-    discard_files(AGENT, row['recognition']['files'])
-    return {}
+    return _delete_files(_originals((folder,), row['recognition']['files']),
+                         {library_path(folder, '_信息.json'): rows})
 
 
 def person_info(row, license_data=None, *, check=None):
@@ -290,10 +309,10 @@ def person_info(row, license_data=None, *, check=None):
     expires = fields.get('有效期至')
     folder = REPRESENTATIVE_FOLDERS[row['role']]
     warning = ''
-    if row['role'] == LEGAL and name and rec.norm(name) != rec.norm(license_data.get(LEGAL, '')):
-        warning = '身份证姓名与营业执照不一致' if license_data.get(LEGAL) else '缺少已确认的营业执照姓名'
-    elif not library.recognized(result) or result.get('type') != '身份证件' or not rec.matches_schema('人员证件', result):
+    if not library.recognized(result) or result.get('type') != '身份证件' or not rec.matches_schema('人员证件', result):
         warning = '身份证件尚未确认'
+    elif row['role'] == LEGAL and name and rec.norm(name) != rec.norm(license_data.get(LEGAL, '')):
+        warning = '身份证姓名与营业执照不一致' if license_data.get(LEGAL) else '缺少已确认的营业执照姓名'
     elif not name or rec.norm(name) != rec.norm(fields.get('持证人', '')):
         warning = '请核对身份证姓名与持证人'
     elif row['role'] == AGENT and check is not None and check.expired(expires):
@@ -303,7 +322,15 @@ def person_info(row, license_data=None, *, check=None):
         warning = '身份证已过期'
     elif any(not library_path(folder, f['file']).is_file() for f in result['files']):
         warning = '缺少身份证原件'
-    return {'name': name, 'warning': warning}
+    confirmed = library.recognized(result) and result.get('type') == '身份证件'
+    return {'name': name if confirmed else '', 'warning': warning}
+
+
+def representative_view(row, license_data=None):
+    info = person_info(row, license_data)
+    fields = values(row['recognition'])
+    details = id_details(fields.get('公民身份号码', '')) if info['name'] else {}
+    return {**row, **info, 'details': details}
 
 
 SELF_SIGN = '不委托'
@@ -336,24 +363,31 @@ def selected_agent(pr, owner):
     return row, ''
 
 
-def project_profile(pr):
+def project_profile(pr, *, bid_date=None):
     """主体证照按档案读取，授权代表只从独立名单取值。"""
     from . import build, library_manage as manage
     selected = library.subject_for(pr.meta()['bidder'])
     if not selected:
-        return {}, None, {}
+        warnings = {'投标主体': '原投标主体已删除，请重新选择。'} if pr.meta()['bidder'] else {}
+        return {}, None, warnings
     path, fields = selected
     owner = library.subject_id(path)
     docs = documents()
     license_data = confirmed_source(docs, owner, LICENSE)
     bank = confirmed_source(docs, owner, BANK)
-    names = license_fields()
+    if bid_date is None:
+        bid_date = build.project_values(pr).get('日期')
+    try:
+        day = date.fromisoformat(bid_date) if bid_date else date.today()
+    except ValueError:
+        day = date.today()
+    names = set(license_fields()) | {'通讯地址'}
     out = {}
     for key, value in {**fields, **library.profile_details(path)}.items():
         canonical = build.BIDDER_ALIASES.get(key, key)
         if not value or manage._blocked(key) or manage._external(key) or canonical == LEGAL:
             continue
-        if canonical in names and (canonical != key or not license_data.get(canonical)):
+        if canonical != key and canonical in names:
             continue
         out[canonical] = value
     out.update({k: bank[field] for k, field in BANK_FIELDS.items() if bank.get(field)})
@@ -370,6 +404,11 @@ def project_profile(pr):
         out[role] = fields['姓名']
         if number := fields.get('公民身份号码'):
             out[role + '身份证号'] = number
+            if details := id_details(number):
+                birth = date.fromisoformat(details['出生日期'])
+                age = day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day))
+                out[role + '性别'] = details['性别']
+                out[role + '年龄'] = str(age)
         for key, value in row['contact'].items():
             if value:
                 out[role + key] = value

@@ -16,15 +16,17 @@ ASSIGN_TYPES = {'评分', '商务技术', '资格', '其他'}
 RESULTS = ['满足', '不满足', '待投标人提供', '线下办理']
 PROJECT_BIDDER_FIELDS = ['日期', '投标总价']
 BIDDER_FIELDS = ['投标人名称', '统一社会信用代码', '类型', '注册资本', '成立日期', '营业期限', '住所',
-                 '经营范围', '联系电话', '邮编', '传真', '网址', *credentials.BANK_FIELDS,
+                 '经营范围', '通讯地址', '企业邮箱', '联系电话', '邮编', '传真', '网址', *credentials.BANK_FIELDS,
                  *sorted(credentials.PERSON_FIELDS), *PROJECT_BIDDER_FIELDS]
 BIDDER_ALIASES = {
     '受邀单位名称': '投标人名称', '供应商名称': '投标人名称', '投标人全称': '投标人名称',
     '法定代表人姓名': '法定代表人', '被授权人姓名': '授权代表', '授权代表姓名': '授权代表',
     '手机': '授权代表手机', '邮箱': '授权代表邮箱', '投标日期': '日期',
-    '地址': '住所', '注册地址': '住所', '单位性质': '类型', '经营期限': '营业期限',
+    '地址': '通讯地址', '联系地址': '通讯地址', '注册地址': '住所', '单位性质': '类型', '经营期限': '营业期限',
     '被授权人': '授权代表', '受托人': '授权代表', '授权代表手机号': '授权代表手机',
     '法定代表人身份证号码': '法定代表人身份证号', '授权代表身份证号码': '授权代表身份证号',
+    **{alias + field: role + field for field in ('性别', '年龄')
+       for alias, role in (('被授权人', '授权代表'), ('委托代理人', '授权代表'), ('受托人', '授权代表'), ('法人', '法定代表人'))},
     '银行户名': '户名', '开户名称': '户名', '账户名称': '户名', '开户行': '开户银行',
     '账号': '银行账号', '银行帐号': '银行账号', '资质等级': '企业资质等级',
 }
@@ -390,13 +392,9 @@ def bidder_info(pr: Project) -> dict:
     return bidder_context(pr)[0]
 
 
-def bidder_context(pr: Project):
+def project_values(pr):
     from .binding import role_values
-    from .library import library_lock
     from .lots import shared_answers
-    from .written import word_only
-    with library_lock(read_only=True):
-        out, chosen, warnings = credentials.project_profile(pr)
     overrides = shared_answers(pr)
     for key in pr.read_json('bidder-blanks.json', default=[]):
         overrides.pop(key, None)
@@ -407,6 +405,15 @@ def bidder_context(pr: Project):
             if m and BIDDER_ALIASES.get(m[1].strip(), m[1].strip()) == '日期' and m[2].strip():
                 overrides['日期'] = m[2].strip()
     overrides.update(role_values(pr, pr.read_json('out', 'fill.json', default={})))
+    return {BIDDER_ALIASES.get(key, key): value for key, value in overrides.items()}
+
+
+def bidder_context(pr: Project):
+    from .library import library_lock
+    from .written import word_only
+    overrides = project_values(pr)
+    with library_lock(read_only=True):
+        out, chosen, warnings = credentials.project_profile(pr, bid_date=overrides.get('日期', ''))
     for key, value in overrides.items():
         if not from_library(key) and not word_only(key):
             out[BIDDER_ALIASES.get(key, key)] = value

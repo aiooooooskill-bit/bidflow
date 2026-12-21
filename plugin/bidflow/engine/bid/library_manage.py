@@ -17,12 +17,12 @@ from .written import BID_PRICE
 
 PEOPLE_FIELDS = ('姓名', '性别', '出生年月', '从业年限', '学历', '毕业学校', '毕业年份', '专业', '职称', '职务')
 PERSON_SCANS = ('身份证（正反面）', '学历证书', '职称证书', '社保证明')
-DOC_TYPES = ('证照', '认证', '查询截图', '证明')
+DOC_TYPES = (credentials.LICENSE, credentials.BANK, '资质 / 体系证书', '信用查询截图')
 QUERY_CARD_ORDER = ('信用中国', '中国政府采购网', '执行信息公开网')
 DOC_EXT = library.IMG_EXT | {'.pdf'}
 MODULE_IMAGE_EXT = library.IMG_EXT | {'.emf', '.wmf'}
 PROFILE_SECTIONS = ('经营范围', '组织机构')
-PROFILE_FIELDS = ('邮编', '联系电话', '传真', '网址', '企业资质等级', '所属集团', '员工总人数')
+PROFILE_FIELDS = ('通讯地址', '邮编', '联系电话', '传真', '企业邮箱', '网址', '法定代表人职务')
 
 
 def _text(value, *, limit=1000, multiline=False):
@@ -63,30 +63,46 @@ def _subject(name):
         raise ValueError('找不到投标主体。') from None
 
 
+def _reserved_fields():
+    fixed = set(credentials.license_fields()) | credentials.BANK_FIELDS.keys()
+    return fixed | {k for k, v in build.BIDDER_ALIASES.items() if v in fixed or v == '通讯地址'}
+
+
 def _profile_row(name, path, fields, docs, people):
     meta = library._meta(path)
     owner = library.subject_id(path)
-    fields = {k: v for k, v in fields.items() if not _blocked(k) and not _external(k)}
+    excluded = _reserved_fields() - set(credentials.license_fields())
+    fields = {k: v for k, v in fields.items() if not _blocked(k) and not _external(k) and k not in excluded}
     license_data = credentials.confirmed_source(docs, owner, credentials.LICENSE)
     bank = credentials.source(docs, owner, credentials.BANK, confirmed=True)
     legal = credentials.legal_for(owner, people)
-    return {'name': name, 'id': owner, 'legal': {**legal, **credentials.person_info(legal, license_data)} if legal else None,
+    return {'name': name, 'id': owner, 'legal': credentials.representative_view(legal, license_data) if legal else None,
             'bank': bank[0] if bank else None,
-            'manual': json.loads(meta.get('手改字段', '[]')), 'retained': json.loads(meta.get('保留原值', '[]')), 'aliases': json.loads(meta.get('曾用名', '[]')),
+            'aliases': json.loads(meta.get('曾用名', '[]')),
             'default': path == library.PROFILE, 'fields': fields,
             'details': library.profile_details(path), 'source': meta.get('来源', ''), 'updated': meta.get('更新', '')}
 
 
-def _save_profile(form, *, retained=None):
+def _save_profile(form, *, delete=False):
     subject = form.get('subject')
     path, old = _subject(subject)
-    selected = _mapping(form.get('fields'))
+    selected = {_text(form.get('field')): ''} if delete else _mapping(form.get('fields'))
+    reserved = _reserved_fields()
+    editable = set(credentials.license_fields()) if not delete and not form.get('adding') else set()
     details = library.profile_details(path)
     expected = _mapping(form.get('expected', {}))
     values = {}
     for key, value in selected.items():
         if not _text(key, limit=80) or re.search(r'[:：#]', key) or key != key.strip():
             raise ValueError('字段名无效。')
+        if key in ('地址', '联系地址'):
+            raise ValueError('请在通讯地址中修改标书地址。')
+        if key in reserved and key not in editable:
+            raise ValueError('该字段来自营业执照或开户证明，请在上面修改。')
+        if form.get('adding') and (key in old or key in details or key in PROFILE_FIELDS):
+            raise ValueError('该字段已存在，请直接编辑。')
+        if delete and key not in old and key not in details:
+            raise ValueError('该字段已删除。')
         if _blocked(key):
             raise ValueError('档案不能保存本次投标价格或税率。')
         if _external(key):
@@ -109,7 +125,7 @@ def _save_profile(form, *, retained=None):
             # 避免子节标题被当成同级节边界。
             if re.search(r'^## ', value, re.M):
                 raise ValueError('档案内容请使用普通文字或三级标题。')
-            chunk = f'## {key}\n\n{value}\n\n'
+            chunk = '' if delete else f'## {key}\n\n{value}\n\n'
             text = re.sub(pat, lambda _: chunk, text, flags=re.M | re.S) if re.search(pat, text, re.M | re.S) else text.rstrip() + '\n\n' + chunk
             continue
         section = re.search(r'(^## 基本信息[^\S\n]*\n)(.*?)(?=^## |\Z)', text, re.M | re.S)
@@ -117,30 +133,22 @@ def _save_profile(form, *, retained=None):
             raise ValueError('档案缺少“基本信息”一节。')
         body = section[2]
         row = re.compile(r'^(-[^\S\n]*' + re.escape(key) + r'[^\S\n]*[：:][^\S\n]*).*$', re.M)
-        if row.search(body):
+        if delete:
+            body = row.sub('', body)
+        elif row.search(body):
             body = row.sub(lambda match: match[1] + value, body)
         else:
             rows = list(re.finditer(r'^- .*$', body, re.M))
             offset = rows[-1].end() if rows else 0
             body = body[:offset] + f'\n- {key}：{value}' + ('\n' if not rows else '') + body[offset:]
         text = text[:section.start(2)] + body + text[section.end(2):]
-    if values or retained is not None:
+    if values:
         today = date.today().isoformat()
         aliases = json.loads(library._meta(path).get('曾用名') or '[]')
         if name != subject:
             aliases = list(dict.fromkeys([*aliases, subject]))
             aliases = [alias for alias in aliases if alias != name]
-        meta = library._meta(path)
-        manual = set(json.loads(meta.get('手改字段', '[]')))
-        kept = set(json.loads(meta.get('保留原值', '[]')))
-        if retained is None:
-            manual.update(values)
-            kept.difference_update(values)
-        else:
-            manual.difference_update(values)
-            kept = retained
-        changed = {'更新': today, '手改字段': json.dumps(sorted(manual), ensure_ascii=False),
-                   '保留原值': json.dumps(sorted(kept), ensure_ascii=False)}
+        changed = {'更新': today}
         if aliases or name != subject:
             changed['曾用名'] = json.dumps(aliases, ensure_ascii=False)
         header = re.match(r'^---\n(.*?)\n---\n', text, re.S)
@@ -269,26 +277,158 @@ def _save_module(form, uploads):
     return {'id': mid}
 
 
+def _delete_files(paths, updates):
+    """先在同一卷暂存全部原件及旧索引，发布失败按相反顺序还原。"""
+    with TemporaryDirectory(prefix='.删除-', dir=library.LIBRARY) as temp:
+        moved = {}
+        written = []
+        try:
+            for path in dict.fromkeys([*paths, *updates]):
+                if path.exists():
+                    backup = Path(temp) / str(len(moved))
+                    path.rename(backup)
+                    moved[path] = backup
+            for path, value in updates.items():
+                if isinstance(value, str):
+                    atomic_file(path, text=value)
+                else:
+                    write_json(path, value)
+                written.append(path)
+        except Exception:
+            for path in written:
+                if path not in moved:
+                    path.unlink(missing_ok=True)
+            for path, backup in reversed(moved.items()):
+                backup.replace(path)
+            raise
+    return {}
+
+
+def _originals(base, files):
+    from .intake import sidecar
+    paths = []
+    for item in files:
+        path = library_path(*base, item['file'])
+        if path.suffix.lower() not in DOC_EXT:
+            raise ValueError('原件格式无效。')
+        paths.extend([path, sidecar(path)])
+    return paths
+
+
+def _delete_document(form):
+    from .intake import document_index
+    kind, file = form.get('kind'), component(form.get('file'))
+    if kind not in ('资质', '财务'):
+        raise ValueError('请指定资质或财务。')
+    path, entries = document_index(kind)
+    row = entries.pop(file, None)
+    if not row or row.get('binding') != form.get('binding'):
+        raise ValueError('原件或所属主体已更新，请刷新后删除。')
+    if row.get('binding') and any(r.get('replaces') == row['binding'] for r in entries.values()):
+        raise ValueError('请先完成或取消已有的换照。')
+    files = row['recognition']['files'] if row.get('recognition') else [{'file': file}]
+    return _delete_files(_originals((kind,), files), {path: entries})
+
+
+def _delete_legal(form):
+    folder = credentials.REPRESENTATIVE_FOLDERS[credentials.LEGAL]
+    rows = credentials.representatives(credentials.LEGAL)
+    row = rows.pop(component(form.get('id')), None)
+    if not row or row['recognition']['version'] != form.get('version'):
+        raise ValueError('法定代表人已变更，请刷新后再删除。')
+    return _delete_files(_originals((folder,), row['recognition']['files']),
+                         {library_path(folder, '_信息.json'): rows})
+
+
+def _delete_scan(form):
+    name, file = component(form.get('name')), component(form.get('file'))
+    row = _record('人员', name)
+    doc = row and row['documents'].pop(file, None)
+    if not doc or doc['version'] != form.get('version'):
+        raise ValueError('证件已变更，请刷新后再删除。')
+    row['scans'] = {k: v for k, v in row['scans'].items() if v != file}
+    for cert in row['certificates']:
+        if cert.get('扫描件') == file:
+            del cert['扫描件']
+    return _delete_files(_originals(('人员', name), doc['files']),
+                         {_record_path('人员', name): _record_markdown('人员', row)})
+
+
+def _delete_subject(form):
+    owner = library.require_owner(form.get('owner'))
+    path = library_path(*Path(owner).parts)
+    if path == library.PROFILE or path.parent != library_path('投标主体'):
+        raise ValueError('默认主体不能删除。')
+    paths, updates, counts = [path], {}, {}
+    for kind in ('资质', '财务', credentials.LEGAL):
+        folder = credentials.REPRESENTATIVE_FOLDERS.get(kind, kind)
+        index = library_path(folder, '_信息.json')
+        rows = json_file(index, {})
+        ids = [key for key, row in rows.items() if row.get('owner') == owner]
+        counts[kind] = len(ids)
+        for key in ids:
+            row = rows.pop(key)
+            files = row['recognition']['files'] if row.get('recognition') else [{'file': key}]
+            paths.extend(_originals((folder,), files))
+        if ids:
+            updates[index] = rows
+    people, cases = _records('人员'), _records('业绩')
+    removed = {}
+    for kind, rows in (('人员', people), ('业绩', cases)):
+        removed[kind] = {r['name'] for r in rows if r['owner'] == owner}
+        counts[kind] = len(removed[kind])
+        paths.extend(library_path(kind, name) for name in removed[kind])
+    if 'counts' in form and counts != form['counts']:
+        raise ValueError('名下资料已变更，请刷新后再删除。')
+    # 改归主体后，另一侧可能还保存着原来的关联。
+    for row in people:
+        if row['owner'] != owner and removed['业绩'].intersection(row['cases']):
+            row['cases'] = [n for n in row['cases'] if n not in removed['业绩']]
+            updates[_record_path('人员', row['name'])] = _record_markdown('人员', row)
+    for row in cases:
+        if row['owner'] != owner and removed['人员'].intersection([*row['people'], row['manager']]):
+            row['people'] = [n for n in row['people'] if n not in removed['人员']]
+            if row['manager'] in removed['人员']:
+                row['manager'] = ''
+            updates[_record_path('业绩', row['name'])] = _record_markdown('业绩', row)
+    return _delete_files(paths, updates)
+
+
 def _delete_module(form):
     path = _module(form.get('id'))
     if form.get('revision') and _module_body(form['id'])['revision'] != form['revision']:
         raise ValueError('模块已更新，请重新打开后再删除。')
     ids = library.module_ids()
-    library.write_module_ids(ids)
     library.retire_module_id(ids, path.relative_to(library.MODULES).as_posix())
-    with TemporaryDirectory(prefix='.删除-', dir=library.MODULES) as folder:
-        backup = Path(folder) / path.name
-        path.rename(backup)
-        try:
-            library.write_module_ids(ids)
-        except OSError:
-            backup.rename(path)
-            raise
-    return {}
+    def images(file):
+        return {m[2] or m[3] for m in IMAGE_LINK.finditer(file.read_text('utf-8'))}
+    unused = images(path)
+    for other in library.module_paths():
+        if other.parent == path.parent and other != path:
+            unused -= images(other)
+    paths = [path, *(_image_path(path.parent.name, link) for link in unused if link.startswith('图片/'))]
+    return _delete_files(paths, {library_path('模块', '_编号.json'): ids})
+
+
+def _delete_module_group(form):
+    gdir = library_path('模块', component(_text(form.get('group'), limit=100)))
+    paths = [f for f in library.module_paths() if f.parent == gdir]
+    if not paths:
+        raise ValueError('找不到这个方案分组。')
+    ids = library.module_ids()
+    for f in paths:
+        library.retire_module_id(ids, f.relative_to(library.MODULES).as_posix())
+    return _delete_files([gdir], {library_path('模块', '_编号.json'): ids})
 
 
 def _document_row(path, kind, info):
     expires = info.get('expires', '')
+    if info.get('type') == credentials.LICENSE:
+        term = credentials.values(info['recognition']).get('营业期限', '')
+        end = re.split(r'至|到|[~～—]', term)[-1].strip()
+        dates = list(recognition.dates(recognition.norm(end)))
+        expires = dates[-1] if dates and '长期' not in end else ''
+        info['termEnd'] = expires or end
     days = (date.fromisoformat(expires) - date.today()).days if expires else None
     stat = path.stat()
     return {'kind': kind, 'file': path.name, 'bytes': stat.st_size, 'version': str(stat.st_mtime_ns), **info,
@@ -297,11 +437,13 @@ def _document_row(path, kind, info):
 
 def _qualification_order(row):
     category, title = row['type'], row['title']
+    if not category and title.startswith(credentials.LICENSE):
+        return 0, 0
     order = DOC_TYPES.index(category) if category in DOC_TYPES else len(DOC_TYPES)
-    if category == '认证':
+    if category == '资质 / 体系证书':
         iso = re.search(r'ISO\s*(?:/\s*IEC\s*)?[- ]*(\d+)', title, re.I)
         return order, int(iso[1]) if iso else float('inf')
-    if category == '查询截图':
+    if category == '信用查询截图':
         site = next((i for i, name in enumerate(QUERY_CARD_ORDER) if title.startswith(name)), len(QUERY_CARD_ORDER))
         return order, site
     return order, 0
@@ -391,7 +533,7 @@ def _publish_record(kind, row, old_name, sources, after=None, *, cleanup=False):
             if kind == '业绩':
                 keep = {f['file'] for f in row['recognition']['files'] + row['invoices']}
             else:
-                keep = set(row['documents'])
+                keep = {f['file'] for doc in row['documents'].values() for f in doc['files']}
             for f in staging.iterdir():
                 if re.fullmatch(r'[a-f0-9]{32}\.\w+', f.name) and f.name not in keep:
                     f.unlink()
@@ -454,19 +596,32 @@ def _save_record(kind, form, uploads):
     name = component(values['姓名'])
     sources = {}
     docs = {}
-    def scan(token):
+    def scan(tokens, slot):
         from .intake import pending
-        src = _attachment(token, uploads)
-        filename = uuid4().hex + src.suffix.lower()
-        sources[filename] = src
-        docs[filename] = pending([(filename, src)])
-        return filename
+        if not isinstance(tokens, list) or not tokens or (slot != PERSON_SCANS[0] and len(tokens) != 1):
+            raise ValueError('请按栏位上传证件。')
+        files = []
+        for token in tokens:
+            src = _attachment(token, uploads)
+            filename = uuid4().hex + src.suffix.lower()
+            sources[filename] = src
+            files.append((filename, src))
+        result = pending(files)
+        if slot == PERSON_SCANS[0]:
+            credentials.check_id_pages(result, form)
+        expected = recognition.rules('人员证件')['slots'].get(slot)
+        if not expected:
+            raise ValueError('请在资料类型中配置上传栏位：' + slot)
+        result.update(slot=slot, expected=expected)
+        key = files[0][0]
+        docs[key] = result
+        return key
 
     scans = dict((previous or {}).get('scans', {}))
-    for key, token in _mapping(form.get('scans', {})).items():
+    for key, upload in _mapping(form.get('scans', {})).items():
         if key not in PERSON_SCANS:
             raise ValueError('扫描件类型无效。')
-        scans[key] = scan(token)
+        scans[key] = scan(upload if key == PERSON_SCANS[0] else [upload], key)
     certs = []
     stored = {cert.get('扫描件') for cert in (previous or {}).get('certificates', [])}
     for cert in form.get('certificates', []):
@@ -474,8 +629,8 @@ def _save_record(kind, form, uploads):
         attrs = {key: _text(cert.get(key, '')) for key in ('名称', '等级', '编号', '有效期至')}
         attrs['有效期至'] = _date(attrs['有效期至'])
         if cert.get('upload'):
-            attrs['扫描件'] = scan(cert['upload'])
-        elif cert.get('扫描件') in stored:
+            attrs['扫描件'] = scan([cert['upload']], '证书行')
+        elif cert.get('扫描件') and cert['扫描件'] in stored:
             attrs['扫描件'] = cert.get('扫描件')
         if any(attrs.values()):
             certs.append(attrs)
@@ -531,7 +686,8 @@ def _snapshot():
     from .intake import case_view
     catalog = library.catalog(include_pending=True)
     docs, representatives = credentials.documents(), credentials.representatives(credentials.LEGAL)
-    agents = [{**row, **credentials.person_info(row)} for row in credentials.representatives(credentials.AGENT).values()]
+    finance = json_file(library_path('财务', '_信息.json'), {})
+    agents = [credentials.representative_view(row) for row in credentials.representatives(credentials.AGENT).values()]
     subjects = library.subjects()
     paths = {library.subject_id(path): path for path, _ in subjects.values()}
     profiles = [_profile_row(name, path, fields, docs, representatives) for name, (path, fields) in subjects.items()]
@@ -559,7 +715,15 @@ def _snapshot():
             related.setdefault(person, []).append(row['name'])
     for person in people:
         person['cases'] = related.get(person['name'], [])
-    return {'profiles': profiles, 'modules': modules, 'qualifications': _documents('资质', catalog),
+    for profile in profiles:
+        owner = profile['id']
+        profile['counts'] = {'资质': sum(r.get('owner') == owner for r in docs.values()),
+                             '财务': sum(r.get('owner') == owner for r in finance.values()),
+                             '人员': sum(r['owner'] == owner for r in people),
+                             '业绩': sum(r['owner'] == owner for r in cases),
+                             '法定代表人': int(bool(profile['legal']))}
+    return {'profileFields': PROFILE_FIELDS, 'reservedFields': sorted(_reserved_fields()),
+            'profiles': profiles, 'modules': modules, 'qualifications': _documents('资质', catalog),
             'finance': sorted(_documents('财务', catalog), key=lambda row: row['year'], reverse=True),
             'people': people, 'agents': agents, 'cases': cases, 'licenseDrafts': drafts, 'licenseFields': credentials.license_fields()}
 
@@ -580,8 +744,11 @@ def _asset(form):
         name = form.get('name')
         row = _record(kind, name)
         file = form.get('file')
-        if not row or file not in (row['documents'] if kind == '人员' else
-                {f['file'] for f in row['recognition']['files'] + row['invoices']}):
+        if not row:
+            raise ValueError('该记录已经删除。')
+        files = ([f for doc in row['documents'].values() for f in doc['files']] if kind == '人员'
+                 else row['recognition']['files'] + row['invoices'])
+        if not any(f['file'] == file for f in files):
             raise ValueError('该文件不在记录的扫描件中。')
         path = library_path(kind, name, file)
     elif kind == '模块':
@@ -634,8 +801,10 @@ def _ai_task(operation, form, uploads):
         path, old = _subject(form.get('subject'))
         source = _word_text(_attachment(form.get('upload'), uploads, {'.docx'}))
         fields = list(dict.fromkeys((*PROFILE_FIELDS, *credentials.license_fields(), *old, *PROFILE_SECTIONS,
+                                    '所属集团', '企业资质等级', '员工总人数',
                                     '纳税人识别号', '注册地址', '联系人', '电子邮箱')))
-        fields = [key for key in fields if not _blocked(key) and not _external(key)]
+        excluded = _reserved_fields() - set(credentials.license_fields())
+        fields = [key for key in fields if key not in excluded and not _blocked(key) and not _external(key)]
         prompt = ('从下方 Word 原文抽取当前投标主体的档案。只抽原文明确写出的字段，对不上主体或没有值则省略。'
                   '只返回 JSON 对象，键为字段名，值为直接摘录的字符串。不得写报价、税率或投标专用内容。\n'
                   f'主体：{form["subject"]}\n字段：{"、".join(fields)}\n\n# Word 原文\n{source}')
@@ -769,12 +938,18 @@ def command(operation, form, uploads=None, output=None):
         'rosterPreview': lambda: _roster(form, uploads),
     }
     writes = {
+        'subjectDelete': lambda: _delete_subject(form),
+        'profileFieldDelete': lambda: _save_profile(form, delete=True),
+        'documentDelete': lambda: _delete_document(form),
+        'personScanDelete': lambda: _delete_scan(form),
+        'legalDelete': lambda: _delete_legal(form),
         'profileSave': lambda: _save_profile(form),
         'subjectAdd': lambda: intake.document({'kind': '资质', 'upload': form.get('upload')}, uploads, create=True),
         'licenseDecide': lambda: credentials.decide(form),
         'representativeSave': lambda: credentials.representative(form, uploads),
         'agentDelete': lambda: credentials.delete_agent(form),
         'moduleSave': lambda: _save_module(form, uploads), 'moduleDelete': lambda: _delete_module(form),
+        'moduleGroupDelete': lambda: _delete_module_group(form),
         'assignOwner': lambda: intake.assign_owner(form),
         'documentSave': lambda: intake.document(form, uploads),
         'recognizeCheck': lambda: intake.check(form),

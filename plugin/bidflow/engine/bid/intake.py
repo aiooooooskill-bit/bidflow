@@ -160,7 +160,7 @@ def links(form):
 
 
 def case_view(row):
-    fields = {a['name']: a['value'] for a in row['recognition'].get('anchors', [])}
+    fields = credentials.values(row['recognition']) if library.recognized(row['recognition']) else {}
     buyer = fields.get('甲方全称', '')
     start, end = fields.get('服务期开始'), fields.get('服务期结束')
     today = date.today().isoformat()
@@ -190,6 +190,41 @@ def cases(owner):
     return rows
 
 
+def fill_person(row, file, result):
+    if not library.recognized(result):
+        return
+    values = credentials.values(result)
+    kind = result['type']
+    fields = row['fields']
+    updates = {}
+    if kind == '身份证件':
+        details = credentials.id_details(values.get('公民身份号码', ''))
+        if details:
+            updates = {'性别': details['性别'], '出生年月': details['出生日期'][:7]}
+    elif kind == '学历 / 学位证书':
+        updates = {key: values.get(key) for key in ('学历', '毕业学校', '专业')}
+        updates['毕业年份'] = values.get('毕业日期', '')[:4]
+    elif kind == '专业技术资格证书':
+        name, level = values.get('资格名称'), values.get('级别')
+        if name:
+            updates['职称'] = level + name if level and level not in name else name
+    for key, value in updates.items():
+        if value and not fields[key]:
+            fields[key] = value
+    fill_certificate(row, file, kind, values)
+
+
+def fill_certificate(row, file, kind, values):
+    if kind in ('职业资格证书', '专业技术资格证书'):
+        attrs = {'名称': values.get('证书名称') or values.get('资格名称'),
+                 '等级': values.get('等级') or values.get('级别'),
+                 '编号': values.get('证书编号'), '有效期至': values.get('有效期至')}
+        for cert in row['certificates']:
+            if cert.get('扫描件') == file:
+                for key, value in attrs.items():
+                    cert[key] = cert[key] or value or ''
+
+
 def people(owner, available):
     if owner not in library.owners():
         return []
@@ -197,12 +232,8 @@ def people(owner, available):
     rows = [row for row in manage._records('人员') if row['owner'] == owner and row['binding'] and
             all(library.recognized(doc) for doc in row['documents'].values())]
     for row in rows:
-        for cert in row['certificates']:
-            if doc := row['documents'].get(cert.get('扫描件')):
-                values = {item['name']: item['value'] for item in doc['anchors'] if item['value']}
-                for key in cert.keys() - {'扫描件'}:
-                    cert[key] = values.get(key) or cert[key]
-                cert['名称'] = cert['名称'] or doc['type']
+        for file, doc in row['documents'].items():
+            fill_certificate(row, file, doc['type'], credentials.values(doc))
         row['cases'] = [c for c in row['cases'] if c in ids]
     return rows
 
@@ -374,6 +405,8 @@ def target(form):
         base = (group, name)
         expected = identity(row.get('owner'), name if kind == '人员证件' else None)
         def save():
+            if kind == '人员证件':
+                fill_person(row, file, result)
             manage._publish_record(group, row, name, {})
     else:
         raise ValueError('资料类别无效。')
@@ -400,6 +433,9 @@ def start(form):
         if 'anchors' in result:
             raise ValueError('已识别的资料请使用重新核对。')
         fresh = _new_recognition(result['files'])
+        for key in ('slot', 'expected', 'representative'):
+            if key in result:
+                fresh[key] = result[key]
         result.clear()
         result.update(fresh)
         save()
@@ -426,7 +462,8 @@ def task(form):
     files = result['files']
     count = sum(f['count'] for f in files)
     if len(pages) == count:
-        return rec.extract_task(form['kind'], [f['name'] for f in files], pages)
+        return rec.extract_task(form['kind'], [f['name'] for f in files], pages,
+                                expected=result.get('expected'), slot=result.get('slot'))
     item, n = locate(files, len(pages) + 1)
     return rec.page_task(library_path(*base, item['file']), n)
 
@@ -440,7 +477,8 @@ def check(form):
     pages = form['pages']
     if len(pages) != sum(f['count'] for f in result['files']):
         raise ValueError('原件页数已变化。')
-    result.update(rec.extract_check(form['kind'], pages, form['answer'], identity=expected, retry=form.get('retry', False)))
+    result.update(rec.extract_check(form['kind'], pages, form['answer'], identity=expected,
+                                    expected=result.get('expected'), retry=form.get('retry', False)))
     result['retries'] = form.get('retries', [])
     save_pages(result['files'], base, pages)
     save()
@@ -491,7 +529,7 @@ def review_save(form):
     if form.get('preview'):
         return result
     if changes is not None:
-        if (kind == '业绩' or any(r['reason'] for r in result['anchors'])) and form.get('adopt') is not True:
+        if (kind == '业绩' or result['reason'] or any(r['reason'] for r in result['anchors'] + result.get('extra', []))) and form.get('adopt') is not True:
             raise ValueError('请先勾选采纳。')
         modes = rec.rules(kind)['fields']
         for row in result['anchors']:
@@ -557,5 +595,6 @@ def project_asset(pr, path):
     if not row or row['owner'] != owner or not row['binding']:
         return False
     if kind == '人员':
-        return library.recognized(row['documents'].get(file, {}))
+        return any(library.recognized(doc) and any(f['file'] == file for f in doc['files'])
+                   for doc in row['documents'].values())
     return confirmed(row) and any(f['file'] == file for f in row['recognition']['files'] + row['invoices'])

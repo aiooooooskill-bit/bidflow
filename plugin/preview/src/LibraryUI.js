@@ -48,7 +48,7 @@ export const imageFile = name => /\.(?:png|jpe?g|gif|bmp)$/iu.test(name);
 export function Thumbnail({ t, asset, title, preview, portrait = false }) {
   return h('button', { type: 'button', className: 'bf-lib-thumb' + (portrait ? ' bf-lib-portrait' : ''),
     onClick: () => preview(asset, title), 'aria-label': t('libPreviewNamed', { name: title }) },
-  imageFile(asset.file) ? h('img', { src: thumbnailUrl(asset), alt: title, loading: 'lazy' }) : title);
+  h('img', { src: thumbnailUrl(asset), alt: title, loading: 'lazy' }));
 }
 
 export function LibraryDialog({ t, title, children, close, busy, error, submit, submitLabel, cancelLabel, disabled, danger }) {

@@ -34,7 +34,7 @@ function LibraryTabs({ t, data, route, go }) {
   }));
 }
 
-function ModuleList({ t, data, groups, group, go, preview }) {
+function ModuleList({ t, data, groups, group, go, preview, replace, removeGroup, busy }) {
   const [query, setQuery] = useState('');
   const selected = groups.find(entry => entry.name === group) ?? groups[0];
   const all = selected?.rows ?? [];
@@ -61,7 +61,9 @@ function ModuleList({ t, data, groups, group, go, preview }) {
           t('libGroupStats', { count: all.length, words: number(all.reduce((sum, row) => sum + row.words, 0)),
             images: all.reduce((sum, row) => sum + row.images, 0) })),
         grow(),
-        input(query, setQuery, { className: 'bf-search', type: 'search', 'aria-label': t('搜索模块'), placeholder: t('搜索模块') })),
+        input(query, setQuery, { className: 'bf-search', type: 'search', 'aria-label': t('搜索模块'), placeholder: t('搜索模块') }),
+        selected && el('div','bf-row',btn(t('替换 Word'), () => replace(selected.name), { disabled: busy }),
+          btn(t('删除本组'), () => removeGroup(selected.name, all.length), { disabled: busy, className:'bf-danger' }))),
       el('div', 'bf-scroll',
         h('table', { className: 'bf-table bf-lib-modules-table' },
           head([t('模块'), t('字数'), t('图片'), t('适用场景')], [40, 12, 10, 38]),
@@ -278,7 +280,13 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
 
   const move = (category, row, label = '改归主体') => link(label, () => onOpen({ kind:'owner', category, row }),
     { disabled:busy || !active });
-  const context = { t, data, setCreating, profile:active, move, key:tab + active?.id, route: { ...route, tab, libraryRevision: revision }, go, open: onOpen, choose,
+  const removeDocument = row => onOpen({kind:'delete',operation:'documentDelete',
+    form:{kind:row.kind,file:row.file,binding:row.binding},title:t('libDeleteNamed',{name:row.title}),
+    description:'将删除原件'+(/\.pdf$/iu.test(row.file)?' PDF':'图片')+' 1 个、识别全文和索引条目。'+
+      (['营业执照','开户许可证 / 基本存款账户信息'].includes(row.type)?'公司档案中已写入的值保留。':'')+
+      '已选用它的项目会提示“资料已删除，请重新选择”。',
+    after:()=>go(tab)});
+  const context = { t, data, removeDocument, setCreating, profile:active, move, key:tab + active?.id, route: { ...route, tab, libraryRevision: revision }, go, open: onOpen, choose,
     preview, reader, upload, run, api: request, reload, busy };
   const heading = tab === 'module' ? 'profile' : tab === 'finance' ? 'docs' : tab;
   const common = { close, busy, error };
@@ -286,10 +294,10 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
     const saved = await request(operation, form);
     if (done && done(saved) === false) return;
     await reload();
-    dialog?.after?.(saved);
-    if (operation === 'assignOwner') {
+    if (dialog?.after) dialog.after(saved);
+    else if (operation === 'assignOwner') {
       setAssignment({ row:dialog.row, kind:form.kind, owner:form.owner });
-    } else if (form.owner) {
+    } else if (form.owner && !operation.endsWith('Delete')) {
       const subject = data.profiles.find(p => p.id === form.owner).name;
       go(operation === 'documentSave' ? (form.kind === '资质' ? 'docs' : 'finance') : tab, {subject});
     }
@@ -335,7 +343,11 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
                   title: t('libDeleteNamed', { name: row.title }),
                   description: t('libDeleteModule'), after: () => go('modules', { group: row.group }) }),
               })
-                : h(ModuleList, { t, data, groups, group, go, preview })),
+                : h(ModuleList, { t, data, groups, group, go, preview, busy,
+                  replace: name => choose(wordAccept, file => importModules(file, undefined, name)),
+                  removeGroup: (name, count) => onOpen({ kind: 'delete', operation: 'moduleGroupDelete', form: { group: name },
+                    title: t('libDeleteNamed', { name }), description: t('libDeleteGroup', { count }),
+                    after: () => go('modules', { group: undefined }) }) })),
     dialog?.kind === 'owner' ? h(OwnerDialog, {t, model:dialog, profiles:data.profiles, common, execute})
       : dialog?.kind === 'document' ? h(DocumentDialog, { t, model: dialog, common, execute, profile:active, profiles:data.profiles })
         : dialog?.kind === 'roster' ? h(RosterDialog, { t, model: dialog, common, execute, profile:active })
@@ -344,5 +356,10 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
               submitLabel: t('覆盖导入'), submit: () => run(() => importModules(dialog.file, dialog.confirmation, dialog.group)) },
             t('libOverwriteGroup', { group: dialog.group, count: dialog.edited.length, names: dialog.edited.join('、') }))
               : dialog?.kind === 'delete' && h(LibraryDialog, { t, ...common, title: dialog.title, submitLabel: t('删除'), danger: true,
-                submit: () => execute(dialog.operation, dialog.form) }, dialog.description));
+                submit: () => {
+                  if (!dialog.confirm) return execute(dialog.operation, dialog.form);
+                  dialog.confirm();
+                  close();
+                } }, el('div','bf-med',dialog.description),
+                !dialog.confirm && el('div','bf-muted bf-small','直接从本机删除，不能恢复。')));
 }

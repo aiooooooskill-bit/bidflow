@@ -53,7 +53,8 @@ def person_documents(row, check):
         if not rec:
             continue
         until = next((a['value'] for a in rec.get('anchors', []) if a['name'] == '有效期至'), '')
-        ready = library.recognized(rec) and library.library_path('人员', row['name'], file).is_file()
+        ready = library.recognized(rec) and all(library.library_path('人员', row['name'], f['file']).is_file()
+                                                for f in rec['files'])
         docs[file] = {'file': file, 'title': title or rec.get('type') or rec['files'][0]['name'],
                       'status': rec['status'], 'ready': ready, **check.status(until)}
     return docs
@@ -84,6 +85,17 @@ class Scope:
         from .originals import catalog
         return catalog(self.pr, self)
 
+    def module_warnings(self, records):
+        warnings = []
+        for section, record in records.items():
+            ids = [*record.get('use', []), *(r['id'] for r in record.get('refs', []))]
+            missing = [key for key in ids if key.startswith('M') and key not in self.catalog]
+            if missing:
+                title = '、'.join(missing)
+                warnings.append(dict(stage='pick', chapter=section, location=section, title=title,
+                                     message=f'方案模块 {title} 已删除，请重新选择。'))
+        return warnings
+
     def lookup(self, kind, key):
         if kind in ('资质', '财务'):
             item = self.catalog.get(key)
@@ -108,7 +120,7 @@ class Scope:
                 title = row['title']
         reason = ''
         if not row:
-            reason = '资料已移除'
+            reason = '资料已删除'
         elif not owner:
             reason = library.MISSING_OWNER
         elif not self.bidder or ref['bidder'] != self.bidder:
@@ -123,7 +135,8 @@ class Scope:
             reason = '资料尚未确认'
         elif kind == '人员' and 'files' in ref:
             for file in ref['files']:
-                if file not in row['documents'] or not library.library_path(kind, key, file).is_file():
+                if file not in row['documents'] or not all(library.library_path(kind, key, f['file']).is_file()
+                                                           for f in row['documents'][file]['files']):
                     reason = '所选证件已删除或更换'
                     break
                 if not library.recognized(row['documents'][file]):

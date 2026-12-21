@@ -320,13 +320,14 @@ def additions(pr, cid, *, for_prompt=False):
         for file, doc in binding.person_documents(person, scope.check).items():
             if file not in files:
                 continue
-            path = library.library_path('人员', name, file)
-            if intake.project_asset(pr, path):
-                pages = range(1, page_count(path) + 1)
+            if doc['ready']:
+                rec = person['documents'][file]
+                images = [(library.library_path('人员', name, part['file']), n)
+                          for part in rec['files'] for n in range(1, part['count'] + 1)]
                 title = name + ' · ' + doc['title']
                 if for_prompt and doc['expired']:
                     title += ' · ' + doc['expiryWarning']
-                add(title, [(path, n) for n in pages], person['documents'][file], pages)
+                add(title, images, rec, range(1, len(images) + 1))
     for name in sorted(cases):
         record = library_manage._record('业绩', name)
         if not record or not library.confirmed(record):

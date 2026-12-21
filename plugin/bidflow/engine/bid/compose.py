@@ -99,6 +99,9 @@ def edit_errors(pr, cid, raw):
             if mid not in selected:
                 errors.append(f'{mid} 不在本章选用范围内。')
                 continue
+            if mid not in library.catalog():
+                errors.append(f'方案模块 {mid} 已删除，请重新选择。')
+                continue
             _, applied = _module(mid, pairs)
             if applied != len(pairs):
                 errors.append(f'{mid} 有{len(pairs)-applied}处替换未命中，请逐字复制原句，保留空格和标点。')

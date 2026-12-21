@@ -399,8 +399,9 @@ def section_plan(pr: Project, cid: str) -> list[dict]:
 
 def subject_warnings(scope, records, bodies):
     """只核对已采用的模块和展开稿。每节每个名称报一次，保留实际命中位置。"""
+    warnings = scope.module_warnings(records)
     if not scope.bidder or len(scope.owners) < 2:
-        return []
+        return warnings
     names = {name: key for key, owner in scope.owners.items()
              for name in (owner['name'], *owner['aliases']) if name}
     # 同时匹配本主体，防止在完整名称里误报较短的其他主体名称。
@@ -433,7 +434,7 @@ def subject_warnings(scope, records, bodies):
             if len(rows) == 1:
                 sid = rows[0]['id']
             scan(cid, sid, part, '展开稿')
-    return [dict(stage='pick' if sid else 'document', chapter=sid or cid, subjectName=True,
+    return warnings + [dict(stage='pick' if sid else 'document', chapter=sid or cid, subjectName=True,
                  focus=None if sid else name,
                  location=' · '.join(filter(None, (cid, titles.get(sid)))), title='、'.join(sorted(sources)),
                  message=f'模块含其他主体名称：{name}，请核对')
