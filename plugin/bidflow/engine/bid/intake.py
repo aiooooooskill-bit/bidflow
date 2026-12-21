@@ -582,6 +582,10 @@ def _read_statement(form, uploads, result, save, kind):
     return {'jobs': [job('财务', result)]}
 
 
+def amount_ok(cell):
+    return cell['text'] is not None and statements.amount(cell['text']) is not None
+
+
 def finance_save(form, uploads):
     result, _, save, _ = target(form)
     if result['status'] == '识别中':
@@ -617,7 +621,7 @@ def finance_save(form, uploads):
                 continue
             for row in t['rows']:
                 for cell in row['cells']:
-                    if cell['state'] == '一致':
+                    if cell['state'] == '一致' or form.get('all') and cell['state'] == '待核对' and amount_ok(cell):
                         statements.confirm(cell, cell['text'])
     else:
         raise ValueError('请指定报表及核对操作。')

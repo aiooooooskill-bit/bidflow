@@ -211,6 +211,7 @@ function Review({row,api,reader,t,profile,choose,busy,save,reference}) {
           <span key={c.kind} className={c.state==='✓'?'bf-fin-ok':'bf-warn'}>{c.state} {c.formula}</span>)}</div>}
         {btn('确认全部一致的行（'+count+' 行）',()=>save('confirm',{statement:summary?null:tab}),
           {primary:true,disabled:busy||!count})}
+        {btn('一键核准（含待核对）',()=>save('confirm',{statement:summary?null:tab,all:true}),{disabled:busy})}
       </div>
       <div className="bf-stack bf-fin-source">
         <Reader {...{reader,t,rec,page,pages}} kind="财务" turn={n=>{setFocus(null);turn(n);}}

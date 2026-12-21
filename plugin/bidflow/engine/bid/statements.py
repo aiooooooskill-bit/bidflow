@@ -63,12 +63,15 @@ def parse(answer, kind, page):
             or not isinstance(data.get('行'), list)):
         raise ValueError('请返回表名、单位、列和行，列为金额列标题数组。')
     rows = []
+    width = len(data['列'])
     for row in data['行']:
-        if (not isinstance(row, dict) or not label(row.get('科目')) or not isinstance(row.get('值'), list)
-                or len(row['值']) not in (0, len(data['列']))
-                or any(v is not None and not label(v) for v in row['值'])):
-            raise ValueError('每行须有科目和与金额列数相同的值，空格填 null，仅分组标题写空数组。')
-        rows.append(dict(name=row['科目'], section=not row['值'], page=page, cells=[dict(text=v) for v in row['值']]))
+        if not isinstance(row, dict) or not label(row.get('科目')) or not isinstance(row.get('值'), list) or any(
+                v is not None and not label(v) for v in row['值']):
+            raise ValueError('每行须有科目和值数组，空格填 null，仅分组标题写空数组。')
+        values = row['值']
+        # 列数不齐的行照读出的值展示，缺的格留空，由人核对列位。
+        rows.append(dict(name=row['科目'], section=not values, page=page, ragged=len(values) not in (0, width),
+                         cells=[dict(text=v) for v in (values + [None] * width)[:width]] if values else []))
     if not any(amount(c['text']) is not None for row in rows for c in row['cells']):
         raise ValueError('表中至少要有一行带金额。')
     return dict(kind=kind, title=data['表名'], pages=[page], unit=data['单位'], columns=data['列'], rows=rows)
@@ -216,6 +219,11 @@ def compare(table, page):
         _image_rows(table, lines, page['boxes'])
     else:
         _text_rows(table, lines)
+    for row in table['rows']:
+        if row.get('ragged'):
+            for cell in row['cells']:
+                if cell['text'] is not None:
+                    cell.update(state='待核对', reason='原表列数不齐，请核对列位')
     return table
 
 
