@@ -34,7 +34,7 @@ def map_tasks(pr: Project):
 def map_check(pr: Project, task: dict, text: str):
     got = {}
     for line in text.splitlines():
-        m = re.match(r'^\s*[-*]?\s*(U\d{4})\s*[:：]\s*(' + '|'.join(ROLES) + r')\s*$', line)
+        m = re.match(r'^\s*[-*]?\s*(U\d{4,})\s*[:：]\s*(' + '|'.join(ROLES) + r')\s*$', line)
         if m and m.group(1) in task['items']:
             got[m.group(1)] = m.group(2)
     return got, [i for i in task['items'] if i not in got]

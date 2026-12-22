@@ -2,12 +2,11 @@ import { MoreMenu } from './MoreMenu.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { SourceLocations, sourceIndex } from './SourceLocations.js';
 import { DocumentDialog } from './LibraryPages.js';
-import { btn, head, LibraryDialog, link, scanAccept } from './LibraryUI.js';
+import { btn, clean, head, LibraryDialog, link, scanAccept } from './LibraryUI.js';
 import { GateBar } from './GateBar.jsx';
 
 const methods = ['上传到资料库', '从资料库选业绩', '随人员一起补', '让 AI 回写', '留空并批注'];
 const [upload, choose, people, ai, blank] = methods;
-const clean = text => String(text ?? '').replace(/U\d{4,}/gu, '');
 const format = i => '一二三四五六七八九十'[i] ?? i + 1;
 const countKeys = ['正本', '副本', '电子文档'];
 const locations = ({ t, source, preview }) => {

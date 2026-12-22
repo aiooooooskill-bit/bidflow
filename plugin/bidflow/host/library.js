@@ -40,7 +40,17 @@ async function validateUpload(path) {
 
 export function createLibrary(ctx, config, engine, files, lifetime) {
   const staged = new Map();
-  const queue = recognitionQueue(ctx, config, engine, lifetime);
+  let recovered;
+  const queue = recognitionQueue(ctx, config, engine, lifetime, () => { recovered = undefined; });
+
+  // 宿主重启或收尾失败后，档案里会留下没有任务在跑的“识别中”，首次操作前改为可重试。
+  function recover() {
+    recovered ??= engine.library('recognizeRecover', { active: queue.versions() }, {}, lifetime).catch(error => {
+      recovered = undefined;
+      throw error;
+    });
+    return recovered;
+  }
 
   async function sweep() {
     for (const [token, upload] of staged) {
@@ -93,6 +103,7 @@ export function createLibrary(ctx, config, engine, files, lifetime) {
     if (!form || typeof form !== 'object' || Array.isArray(form)) throw failure('bad-request', '资料库参数必须是对象。');
     const signal = AbortSignal.any([lifetime, requestSignal]);
     await sweep();
+    if (operation === 'recognizeCancel' || operations.has(operation)) await recover();
     if (operation === 'recognizeCancel') return queue.cancel(form);
     if (operations.has(operation)) {
       const value = await call(operation, form, signal);

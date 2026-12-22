@@ -2,7 +2,7 @@
 from hashlib import sha256
 import re
 
-INTERNAL_NO = re.compile(r'(?<![A-Za-z0-9])(?:R\d{3,}|U\d{4}|V\d+C\d+)(?![A-Za-z0-9])')
+INTERNAL_NO = re.compile(r'(?<![A-Za-z0-9])(?:R\d{3,}|U\d{4,}|V\d+C\d+)(?![A-Za-z0-9])')
 
 # 交卷只认严格标记。原有的排版清理规则独立保留。
 STRICT_TAG = re.compile(r'\[(R\d{3,})\]')

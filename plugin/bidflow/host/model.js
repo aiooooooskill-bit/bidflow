@@ -86,6 +86,7 @@ export async function ask(ctx, route, parts, signal, timeoutMs) {
     try {
       const value = await streamOnce(ctx, route, parts, AbortSignal.any([signal, timeout]));
       if (!value.text.trim()) throw new Error('模型未返回答案文本。');
+      if (value.finish.kind !== 'stop') throw new Error('模型答案达到输出上限，内容不完整。');
       elapsedMs += performance.now() - started;
       return { ...value, seconds: elapsedMs / 1000 };
     } catch (error) {

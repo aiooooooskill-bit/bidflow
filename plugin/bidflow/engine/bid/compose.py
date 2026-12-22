@@ -87,6 +87,10 @@ def _edits(raw: str, errors=None) -> tuple[str, dict]:
     return '\n'.join(keep), edits
 
 
+def has_draft_marks(text):
+    return any(MARK.match(line) or EDIT_HEAD.match(line.strip()) for line in text.splitlines())
+
+
 def edit_errors(pr, cid, raw):
     from .pick import section_plan
     errors = []
@@ -152,6 +156,7 @@ def expand(pr: Project, cid: str, raw: str) -> tuple[str, dict]:
     heading = re.compile(r'^##\s+(.+?)\s*$')
     lines = _blank_sections(body.splitlines(), plan, heading)
     titles = {match.group(1) for line in lines if (match := heading.match(line))}
+    planned = {s['title'] for s in plan}
     owners = {mid: s['title'] for s in plan for mid in s['use']}
     placed = set()
     # 有计划的章节只接受已选资料。有对应节标题时，把资料放回该节并去掉重复标记。
@@ -172,7 +177,10 @@ def expand(pr: Project, cid: str, raw: str) -> tuple[str, dict]:
         miss = [i for i in s['use'] if i not in placed]
         if not miss:
             continue
-        at = next((k for k, l in enumerate(lines) if re.match(r'^##\s+', l) and s['title'] in l), None)
+        heads = [(k, match[1]) for k, l in enumerate(lines) if (match := heading.match(l))]
+        # 节名带了编号等前缀时也能找到，但不能落到另一节。
+        at = next((k for k, title in heads if title == s['title']),
+                  next((k for k, title in heads if s['title'] in title and title not in planned), None))
         if at is None:
             lines += [''] + [f'{{{{资料 {i}}}}}' for i in miss]
         else:

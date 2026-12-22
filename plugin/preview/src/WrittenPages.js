@@ -6,6 +6,8 @@ import { GateBar, gateAt } from './GateBar.jsx';
 import { OriginalPositions, originalRows } from './OriginalPositions.jsx';
 import { useOtherChoices, OtherChoices } from './SubjectControls.jsx';
 import { SourceLocations, sourceIndex, sourceLocations } from './SourceLocations.js';
+// clean 只用于标题、批注等说明文字。正文和填写值按原样显示，否则保存时会写回残缺的内容。
+import { clean } from './LibraryUI.js';
 
 export const writtenLocale = {
   操作: '操作', 全部: '全部', 章节: '章节', 岗位: '岗位', 姓名: '姓名', 学历: '学历', 职称: '职称',
@@ -74,7 +76,6 @@ export const writtenLocale = {
 
 const el = (tag, className, ...children) => h(tag, { className }, ...children);
 const grow = () => el('span', 'bf-grow');
-const clean = value => String(value ?? '').replace(/U\d{4,}|P\d{2,}(?:[–-](?:P)?\d+)?/gu, '');
 const title = (t, key, params) => clean(t(key, params));
 const teams = '实施团队';
 const lead = '项目负责人';
@@ -332,7 +333,7 @@ function visibleRows(table, showAll) {
 function TableCellField({ ui, entry, label = '', ariaLabel, multiline, placeholder }) {
   const { t, edits, update, disabled, drafted } = ui;
   const { table, row, cell, column, slot } = entry;
-  if (!slot) return el('span', 'bf-muted', clean(cell.text));
+  if (!slot) return el('span', 'bf-muted', cell.text);
   const state = cellState(slot, edits);
   const undo = state.blank && link(t('fillUndo'), event => {
     event.preventDefault();
@@ -364,13 +365,13 @@ function FillTable({ table, ui, empty, navigate, searching }) {
       const multiline = longColumns[column] || longTableText.test(cell.label);
       return h('td', { key: column, className: multiline ? 'bf-fill-long-column' : undefined },
         cell.slots.length ? h(Fragment, null,
-          cell.slots.some(slot => !slot.word) && cell.text !== '【' + cell.slots[0].field + '】' && part('', clean(cell.text)),
+          cell.slots.some(slot => !slot.word) && cell.text !== '【' + cell.slots[0].field + '】' && part('', cell.text),
           cell.slots.map(slot => slot.finance ? h(FinanceCell, { key: slot.id, ui, table, slot,
             label: t('fillCellAt', { row: row.number, column: column + 1, field: clean(slot.field) }),
             selected: selected === slot.id, select: () => select(slot.id) })
             : h(TableCellField, { key: slot.id, ui, entry: { table, row, cell, column, slot },
             label: cell.slots.length > 1 ? clean(slot.field) : '', multiline: multiline || longTableText.test(slot.field) }))
-        ) : clean(cell.text));
+        ) : cell.text);
     });
     return h('tr', { key: i }, cells, cases && !table.vertical && h('td', { className: 'bf-fill-table-tools' },
       tableSlots([row]).some(slot => !slot.word) && rowPicker([row])));
@@ -575,7 +576,7 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
   const canRevert = !pending && draftSave.failure !== 'conflict';
   const locked = disabled || !canRevert;
   const needle = query.trim().toLocaleLowerCase();
-  const matchesQuery = value => clean(value).toLocaleLowerCase().includes(needle);
+  const matchesQuery = value => clean(value ?? '').toLocaleLowerCase().includes(needle);
   const positions = originals.filter(({ p }) => (!limit || p.chapter === limit)
     && [p.raw, p.title, p.verdict, ...p.labels].some(matchesQuery));
   const filtered = data.fields.filter(row => !row.word_only && (!limit || row.chapters[limit])
@@ -603,7 +604,7 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
   const usedIn = rows => new Set(rows.flatMap(row => Object.keys(row.chapters))).size;
   const roles = data.roles.filter(role => role !== lead && filtered.some(row => row.field === role + '姓名'
     || ['学历', '职称', '从业年限', '履历和业绩概述'].some(key => row.field === role + key)));
-  const control = (row, options = {}, labelExtra) => row && h(Field, { key: row.field, name: row.field, t, row, value: clean(draftValue(row, entries)),
+  const control = (row, options = {}, labelExtra) => row && h(Field, { key: row.field, name: row.field, t, row, value: draftValue(row, entries),
     onChange: value => update({ [row.field]: value }), disabled, ...options },
   labelExtra, Object.hasOwn(data.proposed ?? {}, row.field) && el('span', 'bf-small bf-warn', ' · ', t('fillProposed')),
   row.blank && !undo.includes(row.field) && link(t('fillUndo'), event => {
@@ -919,7 +920,7 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
             const teamRows = showRoles.map(role => {
               const cells = teamFields.map(key => h('td', { key },
                 visibleKeys.has(role + key) ? control(fieldMap.get(role + key), { label: '', 'aria-label': clean(role + key) })
-                  : !query.trim() ? h(Field, { t, row: { field: key }, label: '', value: clean(personDraft(role).fields[key]),
+                  : !query.trim() ? h(Field, { t, row: { field: key }, label: '', value: personDraft(role).fields[key] ?? '',
                     onChange: value => updateRole(role, key, value), disabled, 'aria-label': clean(role + key) })
                     : el('span', 'bf-muted', '—'),
                 key === '姓名' && savePersonControl(role)));
@@ -938,8 +939,8 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
               showRoles.includes(roleDetails) && el('div', 'bf-written-fields bf-fields-two',
                 ['学历', '从业年限', '履历和业绩概述'].map(key => fieldMap.has(roleDetails + key)
                   ? control(fieldMap.get(roleDetails + key), { label: key })
-                  : h(Field, { key, t, row: { field: key }, value: clean(
-                    key === '履历和业绩概述' ? personDraft(roleDetails).bio : personDraft(roleDetails).fields[key]),
+                  : h(Field, { key, t, row: { field: key }, value: (
+                    key === '履历和业绩概述' ? personDraft(roleDetails).bio : personDraft(roleDetails).fields[key]) ?? '',
                   onChange: value => updateRole(roleDetails, key, value), disabled }))));
           }),
           chapterFields.length > 0 && el('div', 'bf-written-heading bf-fill-other',
@@ -984,14 +985,14 @@ function inline(raw, chapter) {
   return raw.split(/(【[^】\n]+】|\*\*[^*]+\*\*)/gu).flatMap((chunk, index) => {
     if (chunk.startsWith('【') && chunk.endsWith('】')) {
       const key = chunk.slice(1, -1);
-      if (Object.hasOwn(values, key)) return h('mark', { key: index, className: 'bf-written-filled' }, clean(values[key]));
-      return h('mark', { key: index, className: chapter.known.includes(key) ? 'bf-written-filled' : 'bf-written-hole' }, clean(chunk));
+      if (Object.hasOwn(values, key)) return h('mark', { key: index, className: 'bf-written-filled' }, values[key]);
+      return h('mark', { key: index, className: chapter.known.includes(key) ? 'bf-written-filled' : 'bf-written-hole' }, chunk);
     }
-    if (chunk.startsWith('**') && chunk.endsWith('**')) return h('b', { key: index }, clean(chunk.slice(2, -2)));
-    if (!known.length) return clean(chunk);
+    if (chunk.startsWith('**') && chunk.endsWith('**')) return h('b', { key: index }, chunk.slice(2, -2));
+    if (!known.length) return chunk;
     const tokens = new RegExp('(' + known.map(value => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|') + ')', 'gu');
     return chunk.split(tokens).map((part, i) =>
-      known.includes(part) ? h('mark', { key: index + '-' + i, className: 'bf-written-filled' }, clean(part)) : clean(part));
+      known.includes(part) ? h('mark', { key: index + '-' + i, className: 'bf-written-filled' }, part) : part);
   });
 }
 
@@ -1141,7 +1142,7 @@ function Line({ t, row, chapter, showNumber, selected, select, edit, setEdit, ch
   const media = /^\s*!\[([^\]]*)\]\([^)]+\)/u.exec(line);
   const cells = row.cells && el('span', 'bf-written-cells', row.cells.map((cell, column) =>
     h('span', { key: column }, cell.map(([text, kind], i) => h(Fragment, { key: i },
-      kind === 'text' ? inline(text, { ...chapter, values: {} }) : h('mark', { className: 'bf-written-' + kind }, clean(text)))))));
+      kind === 'text' ? inline(text, { ...chapter, values: {} }) : h('mark', { className: 'bf-written-' + kind }, text))))));
   function sentence(value, i) {
     const target = { para, sentence: i };
     const chosen = active?.sentence === i;
@@ -1158,7 +1159,7 @@ function Line({ t, row, chapter, showNumber, selected, select, edit, setEdit, ch
         disabled: Boolean(edit), onClick: () => select(chosen ? null : target) },
       cells || inline(i ? value : display(value), chapter)),
       chosen && el('div', 'bf-row bf-written-inline-tools',
-        btn(t('writtenEditSentence'), () => setEdit({ ...target, text: clean(value) }), { disabled: busy || !editable }),
+        btn(t('writtenEditSentence'), () => setEdit({ ...target, text: value }), { disabled: busy || !editable }),
         btn(t('writtenRewrite'), () => open({ type: 'rewrite', para }), { disabled: busy || !editable }),
         btn(t('writtenCompare'), () => active.compare ? select(target) : compare(row.refs[0] ?? Object.keys(chapter.entries)[0]),
           { 'aria-expanded': Boolean(active.compare) }),
@@ -1171,7 +1172,7 @@ function Line({ t, row, chapter, showNumber, selected, select, edit, setEdit, ch
     el('div', 'bf-written-body',
       el('div', 'bf-written-line' + (heading ? ' bf-written-subhead' : ''),
         patches ? h(Fragment, null, cells || inline(display(line), chapter), refs,
-          editable && h(EditLine, { paragraph: true, value: patches[para] ?? clean(line), disabled: busy,
+          editable && h(EditLine, { paragraph: true, value: patches[para] ?? line, disabled: busy,
             label: paragraphLabel(t, [para, para]), change: value => setPatches(old => ({ ...old, [para]: value })) }))
           : h(Fragment, null, media ? el('span', 'bf-muted', clean(media[1]) || t('writtenOriginal')) : row.sentences.map(sentence), refs)),
       active?.compare && h(Compare, { t, chapter, no: active.no, onRef: compare, preview, busy }),

@@ -103,6 +103,7 @@ def _parse(cmd, args):
     if cmd == 'lease':
         p.add_argument('--max', type=int, default=engine.SLOTS)
         p.add_argument('--until', choices=('views', 'interpret', 'outline', *engine.ISOLATED_STEPS))
+        p.add_argument('--holding', action='append', default=[])
     if cmd in ('submit', 'release'):
         p.add_argument('key')
     if cmd == 'submit':
@@ -166,12 +167,12 @@ def _json_result(cmd, args):
         if args.max < 0:
             raise ValueError('--max 至少为 0')
         if args.until in engine.ISOLATED_STEPS:
-            return engine.lease(args.name, args.max, isolated=args.until)
+            return engine.lease(args.name, args.max, isolated=args.until, holding=args.holding)
         if args.until == 'interpret':
-            return engine.lease(args.name, args.max, interpret_only=True)
+            return engine.lease(args.name, args.max, interpret_only=True, holding=args.holding)
         if args.until == 'outline':
-            return engine.lease(args.name, args.max, outline_only=True)
-        return engine.lease(args.name, args.max, allowed=runner._required(args.until))
+            return engine.lease(args.name, args.max, outline_only=True, holding=args.holding)
+        return engine.lease(args.name, args.max, allowed=runner._required(args.until), holding=args.holding)
     if cmd == 'submit':
         if args.seconds is not None and args.seconds < 0:
             raise ValueError('--seconds 至少为 0')

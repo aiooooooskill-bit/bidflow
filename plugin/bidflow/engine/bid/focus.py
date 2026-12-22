@@ -61,7 +61,11 @@ def _candidates(units, texts, terms, budget):
         if len(selected) == 12:
             break
     if ranked and not selected:
-        raise ValueError('单个命中及相邻原文已超出重点提示题目长度，请核对原文切段。')
+        # 相邻三段放不下时，只取得分最高的一段，过长则截取检索词所在的部分。
+        unit = units[max(ranked, key=lambda x: x[0])[1]]
+        size = budget - len(unit['id']) - 2
+        parts = (unit['text'][i:i + size] for i in range(0, len(unit['text']), max(1, size // 2)))
+        return [{**unit, 'text': next(p for p in parts if any(word in _norm(p) for word in terms))}]
     return [units[i] for i in sorted(selected)]
 
 

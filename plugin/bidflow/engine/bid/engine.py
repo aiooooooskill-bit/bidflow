@@ -389,7 +389,7 @@ def release(name, key):
         return {'key': key, 'status': task['status']}
 
 
-def _poll(pr, st, allowed, notices, read_answers, save):
+def _poll(pr, st, allowed, notices, read_answers, save, holding):
     now = time.time()
     for name, step in _task_steps(st).items():
         if name not in allowed or step['status'] != 'active':
@@ -403,7 +403,7 @@ def _poll(pr, st, allowed, notices, read_answers, save):
                 seconds = round(max(0, ans.stat().st_mtime - _lease_start(task)), 1)
                 _submit(pr, st, f'{name}/{tid}', seconds, notices, answer_file=ans)
                 save()
-            elif now - _lease_start(task) > STALE:
+            elif f'{name}/{tid}' not in holding and now - _lease_start(task) > STALE:
                 task['status'] = 'pending'
                 pr.log('stale', step=name, task=tid)
 
@@ -418,7 +418,8 @@ def _skipped_steps(st):
     return ('rewrite', 'rereview') if st.get('review_bypass') else ()
 
 
-def _lease(pr, st, limit, allowed, save, *, legacy=False, interpret_only=False, outline_only=False, isolated=None):
+def _lease(pr, st, limit, allowed, save, *, legacy=False, interpret_only=False, outline_only=False, isolated=None,
+           holding=()):
     from .outline import active
     notices = []
     redo = 'outline' if active(st) else _interpret_redo(st)
@@ -438,7 +439,7 @@ def _lease(pr, st, limit, allowed, save, *, legacy=False, interpret_only=False, 
     allowed.difference_update(_skipped_steps(st))
     paused = not scoped and pr.read_json('meta.json', default={}).get('run_intent') == 'paused'
     if not paused:
-        _poll(pr, st, allowed, notices, legacy, save)
+        _poll(pr, st, allowed, notices, legacy, save, holding)
         if redo:
             current = st['steps'][redo]
             if current['status'] == 'active':
@@ -490,11 +491,12 @@ def _lease(pr, st, limit, allowed, save, *, legacy=False, interpret_only=False, 
             'isolated_done': bool(isolated and steps.get(isolated, {}).get('status') == 'done')}, notices
 
 
-def lease(name, limit=SLOTS, *, allowed=STEP_BY_NAME, interpret_only=False, outline_only=False, isolated=None):
+def lease(name, limit=SLOTS, *, allowed=STEP_BY_NAME, interpret_only=False, outline_only=False, isolated=None, holding=()):
+    """holding 是调用方仍在作答的题，不按超时收回。"""
     pr = Project(name)
     with _transaction(pr) as (st, save):
         return _lease(pr, st, limit, allowed, save, interpret_only=interpret_only, outline_only=outline_only,
-                      isolated=isolated)[0]
+                      isolated=isolated, holding=holding)[0]
 
 
 def _counts(step):

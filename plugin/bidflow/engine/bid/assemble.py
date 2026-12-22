@@ -185,6 +185,14 @@ class Attachments:
             doc.add_paragraph('【此处插入原件：对应业绩的发票复印件】')
 
 
+def _new_list(doc, start):
+    numbering = doc.part.numbering_part.element
+    style = doc.styles['List Number'].element.pPr.numPr.numId.val
+    num = numbering.add_num(numbering.num_having_numId(style).abstractNumId.val)
+    num.add_lvlOverride(0).add_startOverride(start)
+    return num.numId
+
+
 def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *, pr, stamp=None, pictures=None):
     from .wiki import quote_headers
     extra_headers = quote_headers() if quote else ()
@@ -218,16 +226,17 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
         if not (pictures and _AUTHORIZATION.search(lines[0]) and not _AUTHORIZATION.search(pictures.heading.text)):
             lines = lines[1:]
     tables = {start: (end, rows) for start, end, rows in table_blocks(lines)}
+    last = number = None
     i = 0
     while i < len(lines):
         line = lines[i].rstrip()
         if not line.strip():
             i += 1
             continue
-        m = re.match(r'^!\[[^\]]*\]\((.+)\)\s*$', line.strip())
+        m = re.match(r'^!\[([^\]]*)\]\((.+)\)\s*$', line.strip())
         if m:
             from .intake import project_asset
-            path = Path(m.group(1).strip('<>'))
+            path = Path(m.group(2).strip('<>'))
             if path.is_file() and (not watermark.protected(path) or project_asset(pr, path)):
                 from .recognition import page_count
                 count = page_count(path) if path.suffix.lower() == '.pdf' else 1
@@ -237,6 +246,9 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
                                           2 if watermark.protected(path) else None)
                     else:
                         _picture(doc, (path, number), stamp)
+            else:
+                # 合册按占位加批注，提醒补图。
+                doc.add_paragraph(f'【图片无法插入：{m.group(1) or path.name}】')
             i += 1
             continue
         if (pictures and (marker := re.fullmatch(r'\x00([^\x00]+)\x00', line.strip()))
@@ -299,10 +311,16 @@ def _markdown(doc, md: str, chapter_level: int, ai_sections=None, quote=False, *
                             for run in cell.paragraphs[0].runs:
                                 run.bold = True
             continue
-        m = re.match(r'^\s*([-*•]|\d+[.、)])\s+(.*)$', line)
+        m = re.match(r'^\s*(?:[-*•]|(\d{1,9})[.、)])\s+(.*)$', line)
         if m:
-            style = 'List Bullet' if m.group(1) in '-*•' else 'List Number'
-            _inline(doc.add_paragraph(style=style), m.group(2), pictures, stamp)
+            par = doc.add_paragraph(style='List Number' if m[1] else 'List Bullet')
+            if m[1]:
+                # 与正文写的编号一致。不接着上一条时另起一个列表。
+                if last is None or int(m[1]) != last + 1:
+                    number = _new_list(doc, int(m[1]))
+                last = int(m[1])
+                par._p.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = number
+            _inline(par, m[2], pictures, stamp)
             i += 1
             continue
         p = doc.add_paragraph()

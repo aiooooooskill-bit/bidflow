@@ -51,7 +51,8 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
       const { stdout } = await exec('uv', ['run', '--project', engineDir, '--frozen', '-q', 'python', '-m', module, ...args], {
         cwd: engineDir,
         env: { ...process.env, ...env, BIDFLOW_PROJECTS: root },
-        timeout, maxBuffer, killSignal: 'SIGKILL', signal,
+        // uv 会把 SIGTERM 转给 Python。SIGKILL 只结束 uv，Python 会继续写文件。
+        timeout, maxBuffer, killSignal: 'SIGTERM', signal,
       });
       return stdout;
     } catch (error) {
@@ -85,7 +86,7 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
       let reason = error.stderr?.trim();
       try { reason ||= JSON.parse(error.stdout).error; } catch {}
       if (reason?.startsWith('出厂知识页有更新尚未合入')) throw failure('engine-failed', reason);
-      if (error.killed && error.signal === 'SIGKILL') reason = `执行超时（超过 ${engineTimeoutMs} 毫秒）`;
+      if (error.killed) reason = `执行超时（超过 ${engineTimeoutMs} 毫秒）`;
       throw failure('engine-failed', `bid ${command}（${project}）失败：${reason || error.message}`);
     }
   }
@@ -254,7 +255,8 @@ export function createEngine({ dataRoot, engineTimeoutMs }, recognize) {
     knowledge: (operation, form, signal) => workspaceCommand('wiki', operation, { form }, signal),
     growthPage: (operation, form, signal, output) => workspaceCommand('growth-page', operation, { form }, signal, output),
     requeue: (project, step) => run('requeue', project, [], stepOptions(step)),
-    lease: (project, until) => run('lease', project, [], ['--max', '1', ...(until ? ['--until', until] : [])]),
+    lease: (project, until, holding = []) => run('lease', project, [],
+      ['--max', '1', ...(until ? ['--until', until] : []), ...holding.flatMap(key => ['--holding', key])]),
     prefix: (project, signal) => run('prefix', project, [], [], signal),
     release: (project, key) => run('release', project, [key]),
     async submit(project, key, answer, seconds, signal) {

@@ -95,7 +95,7 @@ export function createScheduler(ctx, config, engine, onTransition) {
     const settled = run.settled;
     try {
       // 领题命令即使遇到停止也要读回结果，才能释放刚租出的题。
-      const batch = await engine.lease(run.project, run.until);
+      const batch = await engine.lease(run.project, run.until, [...run.jobs]);
       const task = batch.tasks[0];
       if (task) {
         occupied++;

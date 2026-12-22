@@ -361,7 +361,7 @@ def check_adjustment(pr, task, text):
         if origin:
             seen.add(origin)
         start, end = chapter['template'], chapter['template_end']
-        if start and (start not in units or (end and (end not in units or end < start))):
+        if start and (start not in units or (end and (end not in units or int(end[1:]) < int(start[1:])))):
             missing.append('模板位置无效：' + chapter['title'])
         if not chapter['title']:
             missing.append('章节名称不能为空')

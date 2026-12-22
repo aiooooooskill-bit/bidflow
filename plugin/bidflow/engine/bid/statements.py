@@ -235,7 +235,9 @@ def combine(parts):
             tables[kind] = dict(part, pages=list(part['pages']), rows=list(part['rows']))
             continue
         table = tables[kind]
-        if part['columns'] != table['columns'] or (part['unit'] and table['unit'] and part['unit'] != table['unit']):
+        # 续页是另一次读图，标题里的空格和全半角可能不同。
+        if ([norm(c) for c in part['columns']] != [norm(c) for c in table['columns']]
+                or part['unit'] and table['unit'] and norm(part['unit']) != norm(table['unit'])):
             raise ValueError(f'{kind}续页的列或单位不一致，请调整页码。')
         table['unit'] = table['unit'] or part['unit']
         table['pages'].extend(part['pages'])

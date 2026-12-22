@@ -1,7 +1,7 @@
 import { SubjectSelect } from './SubjectControls.jsx';
 import { IdentityScans } from './Representatives.jsx';
 import { ReviewEditor, IntakeActions, searchable } from './LibraryReview.jsx';
-import { createElement as h, Fragment, useState } from 'react';
+import { createElement as h, Fragment, useEffect, useRef, useState } from 'react';
 import { btn, card, clean, el, field, input, link, matches,
   idSides, personFields, personScans, scanAccept } from './LibraryUI.js';
 
@@ -29,6 +29,25 @@ function RecordFields({ t, names, values, put }) {
     })));
 }
 
+// 识别完成后档案会补上空字段。没改过的字段跟随档案，改过的保留用户的输入。
+export function followRecord(draft, before, after) {
+  const merged = { ...draft };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if ((draft[key] ?? '') === (before[key] ?? '')) merged[key] = after[key];
+  }
+  return merged;
+}
+
+function followCertificates(rows, before, after) {
+  return rows.map(row => {
+    const file = row.扫描件;
+    const old = file && before.find(cert => cert.扫描件 === file);
+    if (!old) return row;
+    // 扫描件已删除时只去掉引用，保留填写的证书信息。
+    return followRecord(row, old, after.find(cert => cert.扫描件 === file) ?? { ...old, 扫描件: undefined });
+  });
+}
+
 function PersonEditor(props) {
   const { t, record, save, cancel, remove, run, api, go, busy, data, profile, move } = props;
   const name = record?.name;
@@ -43,6 +62,16 @@ function PersonEditor(props) {
   const idFile = idSides.map(side=>record?.scans[side]).find(Boolean);
   const card = record?.documents[idFile];
   const [sameImage, setSameImage] = useState(card?.sameImage ?? false);
+  const previous = useRef(record);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = record;
+    if (!before || !record || before === record) return;
+    setValues(old => followRecord(old, before.fields, record.fields));
+    setCertificates(old => followCertificates(old, before.certificates, record.certificates));
+    const oldCard = before.documents[idSides.map(side=>before.scans[side]).find(Boolean)];
+    setSameImage(old => old === (oldCard?.sameImage ?? false) ? card?.sameImage ?? false : old);
+  }, [record]);
   const pickScan = (side,token) => setScans(old=>({...old,[side]:token}));
   const updateCert = (i, key, value) => setCertificates(old => old.map((row, j) => j === i ? { ...row, [key]: value } : row));
   const put = (key, value) => setValues(old => ({ ...old, [key]: value }));
@@ -133,6 +162,7 @@ export function PeoplePage(props) {
   const save = (operation, payload) => run(async () => {
     const saved = await api(operation, payload);
     await reload();
+    setEditRevision(old => old + 1);
     go('people', { record: saved.name, subject:data.profiles.find(p=>p.id===payload.owner).name });
   });
   const remove = (operation, name) => open({ kind: 'delete', operation, form: { name }, title: t('libDeleteNamed', { name }),
@@ -157,5 +187,5 @@ export function PeoplePage(props) {
       }), { disabled: busy || !props.profile }),
       el('div', 'bf-small bf-muted', t('在项目里补填人员时勾选“存入资料库”，也会自动建到这里。'))))),
     h(PersonEditor, { ...props, record, save, cancel, remove, setReview,
-      key: [record?.name ?? 'new', route.libraryRevision, editRevision, ...Object.values(record?.documents ?? {}).map(doc=>doc.status)].join(':') }));
+      key: [record?.name ?? 'new', editRevision].join(':') }));
 }

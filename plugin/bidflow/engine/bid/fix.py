@@ -8,7 +8,7 @@ from .project import Project
 from .written import original_markers, placeholders
 from .wiki import rules as wiki_rules
 from .steps import task_doc
-from .compose import plan_sections, writing_plan
+from .compose import has_draft_marks, plan_sections, writing_plan
 from .fill_tables import ChapterFill, replace_prose
 from .build import (agent_field, BIDDER_FIELDS, PROJECT_BIDDER_PLACEHOLDERS, bidder_info, KNOWN_TITLE, _known, _ledger, _entry_line, section_units,
                     review_tasks, review_check, write_check, write_review)
@@ -92,7 +92,7 @@ def holes_check(pr: Project, task: dict, text: str):
             continue
         val, _, ref = answer[1:].replace('｜', '|').partition('|')
         val = val.strip()
-        refs = [r for r in re.findall(r'U\d{4}', ref) if r in um]
+        refs = [r for r in re.findall(r'U\d{4,}', ref) if r in um]
         if val == '投标人' or not refs or not val or '【' in val:
             got[name] = None
         else:
@@ -184,7 +184,10 @@ def rewrite_check(pr, task, text):
     chapter = handling.chapters(pr)[cid]
     before = pr.read_json('out', 'chapters.json').get(cid, '')
     if chapter['form'] == '正文':
-        before = pr.read_json('out', 'chapters_raw.json', default={}).get(cid) or before
+        raw = pr.read_json('out', 'chapters_raw.json', default={}).get(cid)
+        before = raw or before
+        if not raw and has_draft_marks(text):
+            missing.append('本章已放入资料原文，请直接输出正文，不写资料标记和修改清单。')
     if original_markers(before) != original_markers(text):
         missing.append('请原样保留全部原件占位和顺序。')
     if _protected_fields(before) != _protected_fields(text) or (chapter['form'] == '报价'

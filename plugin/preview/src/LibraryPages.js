@@ -159,6 +159,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [pollFailed, setPollFailed] = useState(0);
   const inputFile = useRef(null);
   const uploadAction = useRef(null);
   const inFlight = useRef(false);
@@ -228,10 +229,16 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
         ...data.people.flatMap(p => Object.values(p.documents))].some(row => row?.status === '识别中')) return;
     const controller = new AbortController();
     const timer = setTimeout(() => request('snapshot', {}, controller.signal).then(fresh => {
-      if (!controller.signal.aborted) setData(fresh);
-    }).catch(e => { if (!controller.signal.aborted) setError(e.message); }), 2500);
+      if (controller.signal.aborted) return;
+      setData(fresh);
+      if (pollFailed) { setPollFailed(0); setError(''); }
+    }).catch(e => {
+      if (controller.signal.aborted) return;
+      setError(e.message);
+      setPollFailed(old => old + 1);   // 一次失败后继续轮询，恢复后自动更新
+    }), 2500);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [snapshotData, busy, active?.id]);
+  }, [snapshotData, busy, active?.id, pollFailed]);
 
   async function run(work) {
     if (inFlight.current) return;

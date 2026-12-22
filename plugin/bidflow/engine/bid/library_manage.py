@@ -986,6 +986,7 @@ def command(operation, form, uploads=None, output=None):
         'documentSave': lambda: intake.document(form, uploads),
         'recognizeCheck': lambda: intake.check(form),
         'recognizeStop': lambda: intake.stop(form),
+        'recognizeRecover': lambda: intake.recover(form),
         'recognizeStart': lambda: intake.start(form),
         'reviewSave': lambda: intake.finance_save(form, uploads) if form.get('kind') == '财务' else intake.review_save(form),
         'caseOrder': lambda: intake.order(form),

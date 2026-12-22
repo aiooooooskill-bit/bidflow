@@ -31,7 +31,7 @@ def answer_line(line):
 def _ids(text: str) -> list[str]:
     """取出单元编号；支持 U0879-U0882 这样的区间写法。"""
     out = []
-    for a, b in re.findall(r'U(\d{4})(?:\s*[-~～—至到]\s*U?(\d{4}))?', text):
+    for a, b in re.findall(r'U(\d{4,})(?:\s*[-~～—至到]\s*U?(\d{4,}))?', text):
         if b and int(b) >= int(a) and int(b) - int(a) <= 200:
             out += [f'U{i:04d}' for i in range(int(a), int(b) + 1)]
         else:
@@ -105,7 +105,7 @@ def label_tasks(pr: Project) -> list[dict]:
     return tasks
 
 
-_LABEL = re.compile(r'^\s*[-*]?\s*(U\d{4})\s*[:：]\s*(.+?)\s*$')
+_LABEL = re.compile(r'^\s*[-*]?\s*(U\d{4,})\s*[:：]\s*(.+?)\s*$')
 
 
 def parse_label_line(line: str):

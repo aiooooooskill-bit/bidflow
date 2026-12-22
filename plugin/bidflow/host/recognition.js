@@ -47,7 +47,7 @@ export async function recognizeCreation(ctx, config, prompt, check, signal) {
 }
 
 // 一条任务只占一个并发名额，逐页转写后统一抽取字段。
-export function recognitionQueue(ctx, config, engine, lifetime) {
+export function recognitionQueue(ctx, config, engine, lifetime, onStopFailed) {
   const jobs = new Map();
   let active = 0;
 
@@ -108,7 +108,11 @@ export function recognitionQueue(ctx, config, engine, lifetime) {
       if (lifetime.aborted || active >= config.concurrency) return;
       if (job.work) continue;
       active++;
-      job.work = recognize(job).catch(error => stop(job, error)).finally(() => {
+      // 收尾失败只影响这一条。未处理的拒绝会让整个 DSH 退出。
+      job.work = recognize(job).catch(error => stop(job, error)).catch(error => {
+        console.warn('bidflow 识别收尾失败', error.message);
+        onStopFailed();
+      }).finally(() => {
         jobs.delete(key);
         active--;
         drain();
@@ -128,6 +132,7 @@ export function recognitionQueue(ctx, config, engine, lifetime) {
   }
 
   return {
+    versions: () => [...jobs.keys()],
     enqueue(ref) {
       if (lifetime.aborted || jobs.has(ref.version)) return;
       for (const job of jobs.values()) {

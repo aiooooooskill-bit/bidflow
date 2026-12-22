@@ -141,7 +141,7 @@ def outline_check(pr: Project, task: dict, text: str, *, include_origin=False):
             else:
                 continue
             refs = [r for r in re.findall(r'R\d{3,}', rest_[0] if rest_ else '') if r in nos]
-            span = re.findall(r'U\d{4}', rest_[1] if len(rest_) > 1 else '')
+            span = re.findall(r'U\d{4,}', rest_[1] if len(rest_) > 1 else '')
             v['chapters'].append({'title': title, 'form': form, 'refs': refs,
                                   'template': span[0] if span else None,
                                   'template_end': span[1] if len(span) > 1 else None})
@@ -565,6 +565,27 @@ def _rejected_cells(pr, cid, body):
     return original_cell_errors(_write_template(pr, c), body)
 
 
+def _split_cells(text):
+    return re.split(r'(?<!\\)\|', text)
+
+
+def _box_lines(lines, boxes):
+    """回写时框组已展开为表格，先还原成框组行，与初次写作按同一规则核对。"""
+    from .written import TABLE_SEPARATOR
+    waiting = {key: labels for key, labels in boxes.items() if not any('{{框组 ' + key + '}}' in line for line in lines)}
+    i = 0
+    while i < len(lines):
+        row = [s.strip().replace(r'\|', '|') for s in _split_cells(lines[i].strip())][1:-1]
+        key = next((key for key, labels in waiting.items() if labels == row), None)
+        if key and i + 2 < len(lines) and TABLE_SEPARATOR.fullmatch(lines[i + 1]):
+            del waiting[key]
+            yield '{{框组 ' + key + '}} | ' + lines[i + 2].strip().removeprefix('|').removesuffix('|')
+            i += 3
+        else:
+            yield lines[i]
+            i += 1
+
+
 def _template_response(pr, chapter, body, errors):
     from .written import LEDGER_TAG, original_markers
     units = _write_template(pr, chapter)
@@ -584,14 +605,14 @@ def _template_response(pr, chapter, body, errors):
 
     output = []
     seen = []
-    for line in body.splitlines():
+    for line in _box_lines(body.splitlines(), boxes):
         match = re.fullmatch(r'\s*\{\{框组\s+(U\d+)\}\}\s*\|(.+)', line)
         if not match:
             output.append(re.sub(r'\{\{([^{}]+)\}\}', replace, line))
             continue
         key = match[1]
         labels = boxes.get(key, [])
-        cells = [re.sub(r'\{\{([^{}]+)\}\}', replace, s.strip()) for s in match[2].split('|')]
+        cells = [re.sub(r'\{\{([^{}]+)\}\}', replace, s.strip()) for s in _split_cells(match[2])]
         clean = [LEDGER_TAG.sub('', cell).strip() for cell in cells]
         if (len(cells) != len(labels) or key in seen
                 or any(not cell or original_markers(cell) not in ([], [cell]) for cell in clean)):

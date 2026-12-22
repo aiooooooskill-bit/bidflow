@@ -471,6 +471,28 @@ def stop(form):
     return {}
 
 
+def recover(form):
+    """把没有任务在跑的“识别中”改为失败，供用户重试。active 是宿主仍在处理的版本。"""
+    refs = []
+    for kind in ('资质', '财务'):
+        refs += [job(kind, row['recognition']) for row in json_file(library_path(kind, '_信息.json'), {}).values()
+                 if row.get('recognition', {}).get('status') == '识别中']
+    for role in credentials.REPRESENTATIVE_FOLDERS:
+        refs += [job('人员证件', row['recognition'], key) for key, row in credentials.representatives(role).items()
+                 if row['recognition']['status'] == '识别中']
+    for row in manage._records('人员'):
+        refs += [job('人员证件', result, row['name']) for result in row['documents'].values() if result['status'] == '识别中']
+    refs += [job('业绩', row['recognition'], row['name']) for row in manage._records('业绩')
+             if row['recognition']['status'] == '识别中']
+    for ref in refs:
+        if ref['version'] not in form.get('active', []):
+            try:
+                stop({**ref, 'error': '上次识别被中断，请重试。'})
+            except ValueError:
+                continue  # 原件已缺失，资料页另有提示。
+    return {}
+
+
 def _finance_task(result, pages):
     files = result['files']
     reading = result.get('reading')

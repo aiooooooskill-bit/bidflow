@@ -69,6 +69,8 @@ def _fmt(n: int, kind: str) -> str:
 class Numbering:
     def __init__(self, doc):
         self.levels = {}   # numId -> {ilvl: (start, fmt, text)}
+        self.lists = {}    # numId -> abstractNumId，同一抽象列表的各实例连续编号
+        self.restarts = set()   # 尚未生效的 (numId, ilvl) 重新起编
         self.counters = {}
         try:
             root = doc.part.numbering_part.element
@@ -95,14 +97,19 @@ class Numbering:
                 if so is not None and i in lv:
                     s, f, t = lv[i]
                     lv[i] = (int(so.get(W + 'val')), f, t)
+                    self.restarts.add((n.get(W + 'numId'), i))
             self.levels[n.get(W + 'numId')] = lv
+            self.lists[n.get(W + 'numId')] = ref.get(W + 'val') if ref is not None else None
 
     def label(self, num_id: str, ilvl: int) -> str:
         lv = self.levels.get(num_id)
         if not lv or ilvl not in lv:
             return ''
-        cnt = self.counters.setdefault(num_id, {})
+        cnt = self.counters.setdefault(self.lists[num_id], {})
         start, fmt, text = lv[ilvl]
+        if (num_id, ilvl) in self.restarts:
+            self.restarts.remove((num_id, ilvl))
+            cnt.pop(ilvl, None)
         cnt[ilvl] = cnt.get(ilvl, start - 1) + 1
         for deeper in [k for k in cnt if k > ilvl]:
             del cnt[deeper]
@@ -194,6 +201,15 @@ def _cell_paragraphs(node):
             yield child
         else:
             yield from _cell_paragraphs(child)
+
+
+def _table_children(node, tag):
+    """表格的行或单元格，包括放在内容控件里的。"""
+    for child in node:
+        if child.tag == tag:
+            yield child
+        elif child.tag in (W + 'sdt', W + 'sdtContent', W + 'customXml'):
+            yield from _table_children(child, tag)
 
 
 def parse(path: str, images_dir=None, *, embedded_dir=None, prefix='') -> list[dict]:
@@ -331,11 +347,11 @@ def _parse_document(doc, images_dir, embedded_dir, prefix, counter, depth=0):
                     units.extend(images(el))
             elif el.tag == W + 'tbl':
                 table_no += 1
-                rows = el.findall(W + 'tr')
+                rows = _table_children(el, W + 'tr')
                 header = None
                 for ri, tr in enumerate(rows):
                     cells = []
-                    for tc in tr.findall(W + 'tc'):
+                    for tc in _table_children(tr, W + 'tc'):
                         t = ' '.join(filter(None, (_para_text(p) for p in _cell_paragraphs(tc))))
                         cells.append(t)
                     if not any(cells):
@@ -348,6 +364,9 @@ def _parse_document(doc, images_dir, embedded_dir, prefix, counter, depth=0):
                     else:
                         units.append({'kind': 'row', 'text': text, 'level': None, 'table': table_no, 'row': ri + 1, 'header': header})
                     units.extend(objects(tr))
+                # 图片排在整张表之后，避免把一张表拆成几段。
+                if images_dir is not None:
+                    units.extend(images(el))
 
     walk(doc.element.body)
     return units

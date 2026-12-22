@@ -587,7 +587,7 @@ def document_page(pr, st, form):
             refs = {ref for row in detail['entries'].values() for ref in row.get('refs', [])}
             template = detail['template']
             detail['source'] = {'units': [row for row in units if row['id'] in refs
-                                          or template and template[0] <= row['id'] <= template[1]],
+                                          or template and int(template[0][1:]) <= int(row['id'][1:]) <= int(template[1][1:])],
                                 'chapters': [{key: row[key] for key in ('no', 'title')} for row in pr.chapters() or []]}
     return {'revision': st['revision'], 'volumes': [{'name': vol['name'], 'chapters': [rows[c['id']] for c in vol['chapters']]}
                                                    for vol in volumes],
@@ -661,7 +661,11 @@ def _save_body(pr, st, cid, old, new, resolved=None, *, raw_body=None):
     edits = pr.read_json(*EDITS, default={})
     edits_before = dict(edits)
     bodies[cid] = new
-    raw[cid] = new if raw_body is None else raw_body
+    # 改过的正文已经展开了资料原文，不再是写作稿。保留写作稿会让回写时再放入一遍资料。
+    if raw_body is None:
+        raw.pop(cid, None)
+    else:
+        raw[cid] = raw_body
     try:
         pr.write_json(bodies, *BODIES)
         pr.write_json(raw, *raw_path)
