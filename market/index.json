@@ -22,6 +22,19 @@
       },
       "versions": [
         {
+          "version": "0.4.4",
+          "publishTimestamp": 1798177678,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/aiooooooskill-bit/bidflow",
+            "commit": "e6e688393313f587954b77716471aab122661f87",
+            "path": "plugin/bidflow"
+          },
+          "engines": {
+            "dsh": "^0.3.0-rc.4"
+          }
+        },
+        {
           "version": "0.4.3",
           "publishTimestamp": 1797930964,
           "source": {
