@@ -507,6 +507,9 @@ def _verify_id(fields):
     return ' · '.join(problems)
 
 
+ANYONE = object()   # 还没归人的证件，只看持证人有没有读清
+
+
 def verify(kind, result, pages, *, identity, manual=False):
     schema = rules(kind)
     if result['type'] not in schema['types']:
@@ -545,7 +548,7 @@ def verify(kind, result, pages, *, identity, manual=False):
             identity = [by_name.get(name, {}).get('value', '') for name in ('姓名', '投标人名称')]
         if not row['value']:
             row['reason'] = f'未识别到{key}，请人工核对' + (' · ' + row['reason'] if row['quote'] else '')
-        elif norm(row['value']) not in {norm(name) for name in identity}:
+        elif identity is not ANYONE and norm(row['value']) not in {norm(name) for name in identity}:
             mismatch = '与人员姓名不一致' if kind == '人员证件' else '与所属主体不一致'
             row['reason'] = ' · '.join(filter(None, (mismatch, row['reason'])))
     for start in by_name:

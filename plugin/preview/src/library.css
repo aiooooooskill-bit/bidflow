@@ -88,6 +88,9 @@
   box-shadow:none; color:var(--bf-secondary) }
 .bf-lib-people-side { flex:1 1 260px; max-width:300px }
 .bf-lib-people-side .bf-labeled { gap:8px }
+.bf-intake-row { padding:8px 0; border-bottom:.5px solid var(--bf-rule) }
+.bf-intake-row > .bf-grow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:200px }
+.bf .bf-intake-row .bf-input { width:auto; max-width:200px }
 .bf-lib-person-editor { flex:999 1 600px; gap:16px; padding:18px 20px }
 .bf-lib-person-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr)); gap:12px }
 .bf-lib-role-box { padding:6px 10px; border-radius:8px; box-shadow:0 0 0 .5px var(--bf-input) }

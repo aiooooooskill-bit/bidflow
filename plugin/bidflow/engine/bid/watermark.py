@@ -26,7 +26,7 @@ def source(path):
 
 
 def protected(path):
-    return source(path) in ('资质', '财务', '人员', '业绩', '代表证件', '授权代表')
+    return source(path) in ('资质', '财务', '人员', '业绩', '代表证件', '授权代表', '人员待归')
 
 
 def raster(path, page=1):

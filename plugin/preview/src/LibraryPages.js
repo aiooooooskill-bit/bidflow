@@ -169,6 +169,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
   const missing = [];
   const data = snapshotData && { ...snapshotData };
   if (data) {
+    data.peopleIntake = data.peopleIntake.filter(r=>r.owner===active?.id);
     data.licenseDrafts = data.licenseDrafts.filter(d=>!d.owner || d.owner===active?.id);
     const ids = new Set(data.profiles.map(p => p.id));
     for (const [key, kind] of Object.entries({qualifications:'资质', finance:'财务', cases:'业绩', people:'人员'})) {
@@ -225,7 +226,7 @@ export function LibraryPage({ t, route, navigate, request, upload, preview, read
   useEffect(() => {
     if (!data || busy) return;
     if (![...data.cases, ...data.qualifications, ...data.finance, ...data.licenseDrafts,
-        active?.legal?.recognition, ...data.agents.map(r=>r.recognition),
+        active?.legal?.recognition, ...data.agents.map(r=>r.recognition), ...data.peopleIntake.map(r=>r.recognition),
         ...data.people.flatMap(p => Object.values(p.documents))].some(row => row?.status === '识别中')) return;
     const controller = new AbortController();
     const timer = setTimeout(() => request('snapshot', {}, controller.signal).then(fresh => {

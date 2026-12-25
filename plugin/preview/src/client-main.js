@@ -14,12 +14,13 @@ import { ProjectSettings, ProjectFields, OrganizationDialog, PickPage, organizat
 import { ReviewPage, AssemblePage, VolumesPage, moveChapter } from './DeliveryPages.jsx';
 import { deliveryLocale } from './delivery-locale.js';
 import { LibraryPage } from './LibraryPages.js';
+import { uploadEach } from './PeopleIntake.jsx';
 import { PickUpload } from './PickUpload.jsx';
 import { libraryLocale } from './library-locale.js';
 import { knowledgeLocale } from './knowledge-locale.js';
 import { WikiPage } from './WikiPage.js';
 import { GrowthPage, growthGroups } from './GrowthPage.js';
-import { DocumentPage, FillPage, PersonDialog, personValues, fillSummary, paragraphLabel, tableRecordValues, writtenLocale } from './WrittenPages.js';
+import { DocumentPage, FillPage, PersonDialog, personValues, fillSummary, paragraphLabel, tableRecordValues, tableRoleValues, statedRole, writtenLocale } from './WrittenPages.js';
 import { Pagination, paginate, pageSizes } from './Pagination.js';
 
 const panel = 'bidflow';
@@ -2309,6 +2310,6 @@ export default { inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorksp
     previewFormat, resolvePreview, emptyTabs, openTab, selectTab, previewWidth, rememberWidth, locateParagraph, connectPreview,
     viewCount, SourceDetails, InterpretPage, ReadDialog, OutlinePage, OutlineDialog,
     SourceLocations, sourceLocations, sourceIndex, locatePassage, ProjectSettings, PickPage, OrganizationDialog, pickCounts,
-    LibraryPage, libraryLocale, WikiPage, GrowthPage, growthGroups, knowledgeLocale,
+    LibraryPage, uploadEach, libraryLocale, WikiPage, GrowthPage, growthGroups, knowledgeLocale,
     ReviewPage, AssemblePage, VolumesPage, moveChapter,
-    ProjectHeader, Progress, FillPage, DocumentPage, PersonDialog, personValues, fillSummary, paragraphLabel, tableRecordValues, writtenLocale, zh } };
+    ProjectHeader, Progress, FillPage, DocumentPage, PersonDialog, personValues, fillSummary, paragraphLabel, tableRecordValues, tableRoleValues, statedRole, writtenLocale, zh } };

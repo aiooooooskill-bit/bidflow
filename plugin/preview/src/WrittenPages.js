@@ -25,6 +25,8 @@ export const writtenLocale = {
   fillProposed: '会话草稿，需确认',
   fillUse: '用在 {number} 章', fillProjectOnly: '每次投标不同，不入资料库',
   fillMoreRoles: '展开其余 {count} 个岗位',
+  fillSchoolDepartment: '缺院系，请补充',
+  fillCaseCount: '本项目已选业绩中有 {count} 个与此人关联', fillCaseCountUse: '填入',
   fillRoleCount: '{count} 个岗位', fillRoleNumber: '岗位 {number}', fillMoreFields: '其余 {count} 项',
   fillMissingCell: '模板无此项',
   fillStore: '完成补填时存入资料库，下次自动填', fillStorePerson: '同时存入资料库人员',
@@ -108,10 +110,10 @@ function Field({ t, row, value, onChange, disabled, label, placeholder, children
       onChange: event => onChange(event.target.value) }));
 }
 
-export function PersonDialog({ t, model, rows, choose, close, navigate, error, others, libraryRequest, bidder }) {
+export function PersonDialog({ t, model, rows, choose, close, navigate, error, others, libraryRequest, bidder, project }) {
   const [query, setQuery] = useState('');
   const cases = model.kind === 'case';
-  const choices = useOtherChoices(cases ? 'case' : 'person', libraryRequest);
+  const choices = useOtherChoices(cases ? 'case' : 'person', libraryRequest, project);
   const other = choices.owner !== null;
   if (other) rows = choices.rows ?? [];
   return h(WrittenDialog, { t, label: t(cases ? 'fillCase' : 'fillPerson'), close, error },
@@ -201,7 +203,7 @@ export function fillSummary(data, values = {}, undo = [], tableEdits = {}, origi
 
 const personnelAliases = {
   专业职称: '职称', 工作年限: '从业年限', 工作经验: '从业年限', 从业经验: '从业年限',
-  专业名称: '专业', 毕业时间: '毕业年份', 学校: '毕业学校',
+  专业名称: '专业', 所学专业: '专业', 毕业时间: '毕业年份', 学校: '毕业学校', 毕业院校: '毕业学校',
 };
 const caseAliases = {
   名称: '项目名称', 委托人名称: '甲方全称', 委托单位名称: '甲方全称', 委托单位: '甲方全称', 客户名称: '甲方全称',
@@ -209,12 +211,21 @@ const caseAliases = {
   项目类型: '合同内容', 项目概况说明: '合同内容', 项目概况: '合同内容',
 };
 
+const separator = '[、,，/／]';
+const schoolAndYear = new RegExp('^毕业[学院]校' + separator + '院系' + separator + '(?:毕业)?时间$', 'u');
+const caseCount = /^(?:类似|同类)(?:项目)?业绩(?:数量|个数)$/u;
+const positionLabel = /^(?:岗位|岗位名称|项目岗位|拟任本项目职务|拟在本项目任职|拟在本项目担任中?职务)$/u;
+const dutyLabel = /^(?:在)?本项目(?:拟)?承担的?任务[和及与、]角色$/u;
+const plainLabel = label => label.replace(/[\s*]/gu, '');
+
 function recordValue(kind, label, record) {
-  const key = label.replace(/[\s*]/gu, '');
+  const key = plainLabel(label);
   const { fields } = record;
   if (fields[key]) return fields[key];
   if (kind === 'person') {
+    if (record.details?.[key]) return record.details[key];
     if (key.endsWith('姓名')) return fields.姓名;
+    if (schoolAndYear.test(key)) return fields.毕业学校 && fields.毕业年份 && fields.毕业学校 + ' · ' + fields.毕业年份;
     if (/^学历(?:和|及|[\/／])专业$/u.test(key)) return [fields.学历, fields.专业].filter(Boolean).join(' / ');
     if (isResume(key) || key === '履历和业绩') return record.bio?.trim();
     if (/^职务[\/／]?职称$/u.test(key)) return [fields.职务, fields.职称].filter(Boolean).join(' / ');
@@ -259,6 +270,21 @@ export function tableRecordValues(kind, rows, record) {
   return values;
 }
 
+// 只认表里写明的岗位。用户自己填过的单元格不改。
+export function tableRoleValues(rows, role, edits, placed) {
+  const values = {};
+  if (!role) return values;
+  for (const cell of rows.flatMap(row => row.cells)) {
+    const editable = cell.slots.filter(slot => !slot.word && !slot.bound);
+    for (const slot of editable) {
+      const labels = [slot.field, ...(editable.length === 1 ? [cell.label] : [])].map(plainLabel);
+      if (labels.some(label => positionLabel.test(label) || dutyLabel.test(label))
+        && (placed(slot) || !cellState(slot, edits).value)) values[slot.id] = role;
+    }
+  }
+  return values;
+}
+
 const fillableTable = table => tableSlots(table.rows).some(slot => !slot.word);
 const longTableText = /履历|业绩概述|项目描述|项目概况|承担.*(?:工作|任务)|主要工作|主要经历|工作经历|合同内容|服务内容|条件说明|响应内容说明/u;
 const profileFields = ['姓名', '学历', '职称', '从业年限', '履历和业绩概述'];
@@ -267,12 +293,12 @@ const nameKey = '姓名';
 const resumeKey = '履历和业绩概述';
 
 function personnelField(label) {
-  const key = label.replace(/[\s*]/gu, '');
+  const key = plainLabel(label);
   if (key.endsWith('姓名')) return nameKey;
   if (/^学历(?:和|及|[\/／])专业$/u.test(key)) return '学历';
   if (/^职务[\/／]?职称$/u.test(key)) return '职称';
   if (isResume(key) || key === '履历和业绩') return resumeKey;
-  if (/^(?:岗位|岗位名称|项目岗位|拟任本项目职务|拟在本项目任职|拟在本项目担任中?职务)$/u.test(key)) return '岗位';
+  if (positionLabel.test(key)) return '岗位';
   return personnelAliases[key] ?? key;
 }
 
@@ -294,7 +320,7 @@ function personnelTables(tables) {
       let isLead = false;
       for (const row of table.rows) {
         if (row.number === null) isLead = /(?:^|[、.．）)])\s*项目负责人(?:简历|情况)?(?:$|[\s（(:：])/u.test(row.cells[0].text);
-        else (isLead ? leaders : members).push(personnelRecord(table, [row]));
+        else (isLead ? leaders : members).push({ ...personnelRecord(table, [row]), lead: isLead });
       }
     }
     return { table, leaders, members };
@@ -323,6 +349,20 @@ function roleName(t, person) {
   const name = primaryEntry(person, nameKey)?.slot?.field;
   return clean(position && !position.slot ? position.cell.text : name?.replace(/姓名$/u, ''))
     || t('fillRoleNumber', { number: person.number });
+}
+
+// 写进标书的岗位只取表内明确内容，不用界面上的“岗位 N”。
+export function statedRole(person, edits) {
+  const positions = person.entries.filter(entry => entry.field === '岗位');
+  const fixed = positions.find(entry => !entry.slot && entry.cell.text);
+  if (fixed) return clean(fixed.cell.text);
+  const filled = positions.find(entry => entry.slot && cellState(entry.slot, edits).value);
+  if (filled) return cellState(filled.slot, edits).value;
+  const named = positions.find(entry => entry.slot && !/岗位|职务|任职|角色|名称|填/u.test(entry.slot.field));
+  if (named) return clean(named.slot.field);
+  if (person.lead) return lead;
+  const role = plainLabel(primaryEntry(person, nameKey)?.slot?.field ?? '').replace(/姓名$/u, '');
+  return /^(?:拟?投入|项目|团队|拟派)*(?:人员|成员)?$/u.test(role) ? '' : clean(role);
 }
 
 function visibleRows(table, showAll) {
@@ -408,12 +448,27 @@ function remainingPersonEntries(person, shown) {
   return person.entries.filter(entry => entry.slot && !shown.includes(entry));
 }
 
+function fieldHint(entry, person, ui) {
+  const { t, edits, disabled, update, selectedCases } = ui;
+  const labels = [entry.slot.field, entry.label].map(plainLabel);
+  const { value } = cellState(entry.slot, edits);
+  if (labels.some(label => schoolAndYear.test(label))) {
+    return /^[^·]+ · \d{4}$/u.test(value) && el('div', 'bf-small bf-warn', t('fillSchoolDepartment'));
+  }
+  if (!labels.some(label => caseCount.test(label))) return null;
+  const { count, source } = selectedCases(person);
+  return count > 0 && value !== String(count) && el('div', 'bf-small bf-muted', t('fillCaseCount', { count }), ' ',
+    link(t('fillCaseCountUse'), () => update(entry.table, entry.slot, { value: String(count), blank: false, source }), { disabled }));
+}
+
 function PersonExtraFields({ entries, person, ui }) {
   return el('div', 'bf-written-fields bf-fields-two bf-fill-extra-fields', entries.map(entry => {
     const source = entry.table !== person.sources[0].table ? entry.table.label + ' · ' : '';
     const label = clean(source + (entry.cell.slots.length > 1 ? entry.slot.field : entry.label));
-    return h(TableCellField, { key: entry.slot.id, ui, entry, label,
+    const field = h(TableCellField, { key: entry.slot.id, ui, entry, label,
       multiline: longTableText.test(entry.label) || longTableText.test(entry.slot.field) });
+    const hint = entry.slot.word ? null : fieldHint(entry, person, ui);
+    return hint ? el('div', '', field, hint) : field;
   }));
 }
 
@@ -440,7 +495,7 @@ function PersonPickerEmpty({ ui }) {
 }
 
 function LeadTablePerson({ person, ui, searching }) {
-  const { t, disabled, choose, storePerson } = ui;
+  const { t, edits, disabled, choose, storePerson } = ui;
   const [expanded, setExpanded] = useState(false);
   const fields = profileFields.map(field => primaryEntry(person, field));
   const resume = fields.at(-1);
@@ -449,7 +504,7 @@ function LeadTablePerson({ person, ui, searching }) {
   return card('bf-fill-lead bf-fill-table-card',
     el('div', 'bf-written-heading', heading('h2', t(lead)),
       part('', t('fillUse', { number: new Set(person.sources.map(({ table }) => table.chapter)).size })),
-      grow(), btn(tablePersonName(person, ui.edits) ? '更换' : t('fillPerson'), () => choose(person.sources), { disabled })),
+      grow(), btn(tablePersonName(person, edits) ? '更换' : t('fillPerson'), () => choose(person.sources, statedRole(person, edits)), { disabled })),
     ui.placement(person.sources),
     h(PersonPickerEmpty, { ui }),
     el('div', 'bf-written-fields bf-fields-four', fields.slice(0, -1).map((entry, i) => h(PersonTableField, {
@@ -464,7 +519,7 @@ function LeadTablePerson({ person, ui, searching }) {
 }
 
 function TeamTableRow({ person, ui, searching }) {
-  const { t, disabled, choose, storePerson } = ui;
+  const { t, edits, disabled, choose, storePerson } = ui;
   const [expanded, setExpanded] = useState(false);
   const role = roleName(t, person);
   const fields = teamFields.map(field => primaryEntry(person, field));
@@ -478,7 +533,7 @@ function TeamTableRow({ person, ui, searching }) {
         ui.placement(person.sources)),
       fields.map((entry, i) => h('td', { key: teamFields[i] },
         h(PersonTableField, { ui, entry, ariaLabel: role + t(teamFields[i]) }), i === 0 && storePerson(person))),
-      h('td', null, link(tablePersonName(person, ui.edits) ? '更换' : t('fillPerson'), () => choose(person.sources), { disabled }),
+      h('td', null, link(tablePersonName(person, edits) ? '更换' : t('fillPerson'), () => choose(person.sources, statedRole(person, edits)), { disabled }),
         remaining.length > 0 && link(
         showExtra ? t('收起') + ' ▴' : t('fillMoreFields', { count: remaining.length }) + ' ▾',
         () => setExpanded(value => !value), { 'aria-expanded': showExtra }))),
@@ -671,9 +726,19 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
       ' ', link('移除',remove,{disabled}));
   }
 
-  function placeRecord(sources, record) {
+  // 统计业绩表里已选、又与此人关联的业绩。是否算“类似”由用户点“填入”决定。
+  function selectedCases(person) {
+    const source = personPlacement(person)?.source;
+    const record = source && data.people.find(row => row.name === source.id && row.binding === source.binding);
+    const chosen = new Set(data.tables.filter(table => table.kind === 'case').flatMap(table => tableSlots(table.rows))
+      .map(slot => placementOf(slot)?.source?.id));
+    return { source, count: record ? record.cases.filter(id => chosen.has(id)).length : 0 };
+  }
+
+  function placeRecord(sources, record, position) {
     for (const { table, rows } of sources) {
-      const mapped = record ? tableRecordValues(table.kind, rows, record) : {};
+      const mapped = record ? { ...tableRecordValues(table.kind, rows, record),
+        ...(table.kind === 'person' && tableRoleValues(rows, position, tableEdits, placementOf)) } : {};
       const source = record && sourceOf(record, table.kind === 'case' ? '业绩' : '人员');
       updateCells(table, tableSlots(rows).filter(slot => Object.hasOwn(mapped, slot.id) || placementOf(slot))
         .map(slot => [slot, { value: mapped[slot.id] ?? '', blank: false, source: mapped[slot.id] ? source : null }]));
@@ -853,7 +918,8 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
       });
       if (active) void draftSave.save('auto');
     },
-    choose: sources => setPeopleModal({ kind: sources[0].table.kind, sources }),
+    choose: (sources, position) => setPeopleModal({ kind: sources[0].table.kind, sources, position }),
+    selectedCases,
     update: (table, slot, edit) => updateCells(table, [[slot, edit]]),
     aiResume: aiTableResume, drafted: tableDrafts, storePerson: storeTablePerson,
     clearDraft: id => setTableDrafts(old => ({ ...old, [id]: false })) };
@@ -968,8 +1034,8 @@ export function FillPage({ t, data, source, item, route, navigate, preview, libr
       el('p', 'bf-muted', t('fillRemaining', { count })),
       el('div', 'bf-dialog-actions', btn(t('取消'), () => setFinish(null), { compact: false, quiet: true, disabled: busy }),
         btn('继续', () => submit(finish.review ? 'review' : 'assemble'), { compact: false, primary: true, disabled: locked }))),
-    peopleModal && h(PersonDialog, { t, libraryRequest, others:data.others, bidder:data.bidder, model: peopleModal, rows: peopleModal.kind === 'case' ? data.cases : data.people,
-      choose: peopleModal.sources ? (_, record) => placeRecord(peopleModal.sources, record) : choose, navigate,
+    peopleModal && h(PersonDialog, { t, project:item.name, libraryRequest, others:data.others, bidder:data.bidder, model: peopleModal, rows: peopleModal.kind === 'case' ? data.cases : data.people,
+      choose: peopleModal.sources ? (_, record) => placeRecord(peopleModal.sources, record, peopleModal.position) : choose, navigate,
       close: () => setPeopleModal(null), error }));
 }
 

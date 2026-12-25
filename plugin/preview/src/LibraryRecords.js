@@ -1,5 +1,6 @@
 import { SubjectSelect } from './SubjectControls.jsx';
 import { IdentityScans } from './Representatives.jsx';
+import { CardUpload, PeopleIntake } from './PeopleIntake.jsx';
 import { ReviewEditor, IntakeActions, searchable } from './LibraryReview.jsx';
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react';
 import { btn, card, clean, el, field, input, link, matches,
@@ -168,7 +169,7 @@ export function PeoplePage(props) {
   const remove = (operation, name) => open({ kind: 'delete', operation, form: { name }, title: t('libDeleteNamed', { name }),
     description:'将删除人员档案、全部证件扫描件、识别全文和识别结果，并解除业绩关联。',
     after: () => go('people', { record: '' }) });
-  return el('div', 'bf-lib-columns',
+  return h(Fragment, null, h(PeopleIntake, { ...props, key: 'intake' + props.profile?.id }), el('div', 'bf-lib-columns',
     el('aside', 'bf-stack bf-med bf-lib-people-side',
       card(h('div', { className: 'bf-labeled' }, input(query, setQuery, {
         type: 'search', 'aria-label': t('搜索人员'), placeholder: t('搜索姓名、岗位、证书'),
@@ -180,6 +181,7 @@ export function PeoplePage(props) {
         (record?.name === row.name ? ' bf-tab-on' : ''), onClick: () => go('people', { record: row.name }) },
       clean([row.name, row.fields['职称']].filter(Boolean).join(' · ')),
       el('span', 'bf-small bf-muted', clean(row.roles.join('、'))))),
+      h(CardUpload, props),
       btn(t('＋ 新增人员'), () => go('people', { record: '' })),
       btn(t('从花名册 Excel 导入'), () => choose('.xlsx', async upload => {
         const rows = await api('rosterPreview', { upload: upload.token });
@@ -187,5 +189,5 @@ export function PeoplePage(props) {
       }), { disabled: busy || !props.profile }),
       el('div', 'bf-small bf-muted', t('在项目里补填人员时勾选“存入资料库”，也会自动建到这里。'))))),
     h(PersonEditor, { ...props, record, save, cancel, remove, setReview,
-      key: [record?.name ?? 'new', editRevision].join(':') }));
+      key: [record?.name ?? 'new', editRevision].join(':') })));
 }

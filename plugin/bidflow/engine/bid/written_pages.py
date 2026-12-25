@@ -174,7 +174,7 @@ def fill_page(pr, st):
         from . import intake
         scope = binding.Scope(pr)
         cases = intake.cases(scope.bidder)
-        people = intake.people(scope.bidder, cases)
+        people = intake.people(scope.bidder, cases, credentials.bid_day(pr))
         role_people = pr.read_json(*ROLE_PEOPLE, default={})
         for role, entry in role_people.items():
             if entry.get('source'):

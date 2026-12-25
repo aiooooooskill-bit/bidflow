@@ -12,7 +12,8 @@ const operations = new Set([
   'reviewRead', 'reviewSave', 'recognizeStart', 'caseOrder', 'invoiceSave', 'invoiceDelete', 'caseLinks',
   'subjectDelete', 'documentDelete', 'profileFieldDelete', 'personScanDelete', 'legalDelete',
   'snapshot', 'module', 'profileSave', 'subjectCreate', 'subjectAdd', 'licenseDecide', 'representativeSave', 'agentDelete', 'moduleSave', 'moduleDelete', 'moduleGroupDelete', 'moduleImport',
-  'assignOwner', 'subjectChoices', 'documentSave', 'rosterPreview', 'rosterImport', 'personSave', 'personDelete', 'caseSave', 'caseDelete',
+  'assignOwner', 'subjectChoices', 'documentSave', 'rosterPreview', 'rosterImport', 'personSave', 'personDelete',
+  'personIntakeAdd', 'personIntakeChoose', 'personIntakeDelete', 'personIntakeSave', 'caseSave', 'caseDelete',
 ]);
 const uploadToken = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gu;
 const ttl = 60 * 60_000;

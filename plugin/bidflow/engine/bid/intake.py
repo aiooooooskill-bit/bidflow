@@ -228,7 +228,7 @@ def fill_certificate(row, file, kind, values):
                     cert[key] = cert[key] or value or ''
 
 
-def people(owner, available):
+def people(owner, available, day):
     if owner not in library.owners():
         return []
     ids = {c['name'] for c in available if c['owner'] == owner}
@@ -237,7 +237,8 @@ def people(owner, available):
     for row in rows:
         for file, doc in row['documents'].items():
             fill_certificate(row, file, doc['type'], credentials.values(doc))
-        # 项目补填只用人员与证书值，证件原文和身份证字段留在资料库。
+        # 项目补填只用人员与证书值，加上算好的年龄和民族。证件原文和其他身份证字段留在资料库。
+        row['details'] = credentials.person_details(row, day)
         del row['documents'], row['scans']
         row['cases'] = [c for c in row['cases'] if c in ids]
     return rows
@@ -371,6 +372,7 @@ def assign_owner(form):
 
 
 def target(form):
+    from . import people_intake
     kind, name, file = form.get('kind'), form.get('name'), form.get('file')
     if kind in ('资质', '财务'):
         base = (kind,)
@@ -389,6 +391,17 @@ def target(form):
             else:
                 write_json(path, entries)
         expected = None if row.get('draft') == '建档' else identity(row.get('owner'))
+    elif kind == '人员证件' and form.get('representative') == people_intake.FOLDER:
+        records = people_intake.records()
+        row = records.get(name)
+        if not row:
+            raise ValueError('找不到待归证件。')
+        library.require_owner(row['owner'])
+        result = row['recognition']
+        base = (people_intake.FOLDER,)
+        expected = rec.ANYONE
+        def save():
+            write_json(people_intake.index(), records)
     elif kind == '人员证件' and form.get('representative'):
         folder = form['representative']
         if folder not in credentials.REPRESENTATIVE_FOLDERS.values():
@@ -473,7 +486,9 @@ def stop(form):
 
 def recover(form):
     """把没有任务在跑的“识别中”改为失败，供用户重试。active 是宿主仍在处理的版本。"""
-    refs = []
+    from . import people_intake
+    refs = [job('人员证件', row['recognition'], key) for key, row in people_intake.records().items()
+            if row['recognition']['status'] == '识别中']
     for kind in ('资质', '财务'):
         refs += [job(kind, row['recognition']) for row in json_file(library_path(kind, '_信息.json'), {}).values()
                  if row.get('recognition', {}).get('status') == '识别中']

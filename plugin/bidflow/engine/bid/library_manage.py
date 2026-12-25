@@ -378,12 +378,13 @@ def _delete_scan(form):
 
 
 def _delete_subject(form):
+    from . import people_intake
     owner = library.require_owner(form.get('owner'))
     path = library_path(*Path(owner).parts)
     if path == library.PROFILE or path.parent != library_path('投标主体'):
         raise ValueError('默认主体不能删除。')
     paths, updates, counts = [path], {}, {}
-    for kind in ('资质', '财务', credentials.LEGAL):
+    for kind in ('资质', '财务', credentials.LEGAL, people_intake.FOLDER):
         folder = credentials.REPRESENTATIVE_FOLDERS.get(kind, kind)
         index = library_path(folder, '_信息.json')
         rows = json_file(index, {})
@@ -713,6 +714,7 @@ def _delete_record(kind, form):
 
 
 def _snapshot():
+    from . import people_intake
     from .intake import case_view
     catalog = library.catalog(include_pending=True)
     docs, representatives = credentials.documents(), credentials.representatives(credentials.LEGAL)
@@ -733,6 +735,7 @@ def _snapshot():
             drafts.append({**row, 'kind': '资质', 'file': file, 'status': row['recognition']['status']})
     modules = [_module_row(mid, row['path']) for mid, row in catalog.items() if row['kind'] == '模块']
     people = _records('人员')
+    pending = people_intake.records()
     owners = {p['name']: p['owner'] for p in people}
     cases = []
     related = {}
@@ -751,20 +754,22 @@ def _snapshot():
                              '财务': sum(r.get('owner') == owner for r in finance.values()),
                              '人员': sum(r['owner'] == owner for r in people),
                              '业绩': sum(r['owner'] == owner for r in cases),
-                             '法定代表人': int(bool(profile['legal']))}
+                             '法定代表人': int(bool(profile['legal'])),
+                             people_intake.FOLDER: sum(r['owner'] == owner for r in pending.values())}
     return {'profileFields': PROFILE_FIELDS, 'reservedFields': sorted(_reserved_fields()),
             'profiles': profiles, 'modules': modules, 'qualifications': _documents('资质', catalog),
             'finance': sorted(_documents('财务', catalog), key=lambda row: row['year'], reverse=True),
-            'people': people, 'agents': agents, 'cases': cases, 'licenseDrafts': drafts, 'licenseFields': credentials.license_fields()}
+            'people': people, 'peopleIntake': people_intake.view(people), 'agents': agents, 'cases': cases, 'licenseDrafts': drafts, 'licenseFields': credentials.license_fields()}
 
 
 def _asset(form):
+    from . import people_intake
     kind = form.get('kind')
     if kind in ('资质', '财务'):
         path = library_path(kind, form.get('file'))
         if path.suffix.lower() not in DOC_EXT:
             raise ValueError('材料格式无效。')
-    elif kind in credentials.REPRESENTATIVE_FOLDERS.values():
+    elif kind in (*credentials.REPRESENTATIVE_FOLDERS.values(), people_intake.FOLDER):
         file = component(form.get('file'))
         row = json_file(library_path(kind, '_信息.json'), {}).get(form.get('name'))
         if not row or not any(f['file'] == file for f in row['recognition']['files']):
@@ -948,7 +953,7 @@ def command(operation, form, uploads=None, output=None):
             return library.import_docx(str(file), group=form.get('group'), confirmed=form.get('confirmation'), report=True)
         except (BadZipFile, KeyError) as error:
             raise ValueError('请选择有效的 Word 方案。') from error
-    from . import binding, intake
+    from . import binding, intake, people_intake
     if operation == 'download':
         from .watermark import download
         with library.library_lock(read_only=True):
@@ -993,6 +998,10 @@ def command(operation, form, uploads=None, output=None):
         'invoiceSave': lambda: intake.invoice(form, uploads),
         'invoiceDelete': lambda: intake.invoice(form, {}, delete=True),
         'caseLinks': lambda: intake.links(form),
+        'personIntakeAdd': lambda: people_intake.add(form, uploads),
+        'personIntakeChoose': lambda: people_intake.choose(form),
+        'personIntakeDelete': lambda: people_intake.delete(form),
+        'personIntakeSave': lambda: people_intake.confirm(form),
         'personSave': lambda: _save_record('人员', form, uploads),
         'caseSave': lambda: intake.contract(form, uploads),
         'personDelete': lambda: _delete_record('人员', form),

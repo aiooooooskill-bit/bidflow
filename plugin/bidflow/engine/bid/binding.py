@@ -2,6 +2,7 @@
 from functools import cached_property
 
 from . import credentials, library
+from .project import Project
 
 ROLE_PEOPLE = ('out', 'fill-people.json')
 
@@ -30,7 +31,7 @@ def choices(form):
                 if item['kind'] != '模块' and item['info']['owner'] == owner]
     if kind in ('case', 'person'):
         cases = intake.cases(owner)
-        return cases if kind == 'case' else intake.people(owner, cases)
+        return cases if kind == 'case' else intake.people(owner, cases, credentials.bid_day(Project(form.get('project'))))
     raise ValueError('请选择资料类别。')
 
 

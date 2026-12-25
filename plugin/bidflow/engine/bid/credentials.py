@@ -399,6 +399,39 @@ def selected_agent(pr, owner):
     return row, ''
 
 
+def bid_day(pr, bid_date=None):
+    """项目的投标日期，没有或无效时按今天。"""
+    from . import build
+    if bid_date is None:
+        bid_date = build.project_values(pr).get('日期')
+    try:
+        return date.fromisoformat(bid_date) if bid_date else date.today()
+    except ValueError:
+        return date.today()
+
+
+def age(birthday, day):
+    birth = date.fromisoformat(birthday)
+    return str(day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day)))
+
+
+def person_details(row, day):
+    """只供项目读取的年龄和民族，不写进人员档案。身份证其他内容不带出。"""
+    card = next((values(doc) for doc in row['documents'].values()
+                 if doc.get('type') == '身份证件' and library.recognized(doc)), {})
+    out = {'民族': card['民族']} if card.get('民族') else {}
+    if card.get('出生'):
+        out['年龄'] = age(card['出生'], day)
+    elif m := re.fullmatch(r'(\d{4})\s*[-./年]\s*(\d{1,2})\s*月?', row['fields']['出生年月'].strip()):
+        year, month = int(m[1]), int(m[2])
+        # 恰在出生月份时，不知道生日是否已过。
+        if 1 <= month <= 12 and month != day.month:
+            out['年龄'] = age(f'{year:04}-{month:02}-01', day)
+    if not 0 < int(out.get('年龄', 1)) < 120:
+        del out['年龄']
+    return out
+
+
 def project_profile(pr, *, bid_date=None):
     """主体证照按档案读取，授权代表只从独立名单取值。"""
     from . import build, library_manage as manage
@@ -411,12 +444,7 @@ def project_profile(pr, *, bid_date=None):
     docs = documents()
     license_data = confirmed_source(docs, owner, LICENSE)
     bank = confirmed_source(docs, owner, BANK)
-    if bid_date is None:
-        bid_date = build.project_values(pr).get('日期')
-    try:
-        day = date.fromisoformat(bid_date) if bid_date else date.today()
-    except ValueError:
-        day = date.today()
+    day = bid_day(pr, bid_date)
     names = set(license_fields()) | {'通讯地址'}
     out = {}
     for key, value in {**fields, **library.profile_details(path)}.items():
@@ -443,9 +471,7 @@ def project_profile(pr, *, bid_date=None):
         if gender := fields.get('性别'):
             out[role + '性别'] = gender
         if birthday := fields.get('出生'):
-            birth = date.fromisoformat(birthday)
-            age = day.year - birth.year - ((day.month, day.day) < (birth.month, birth.day))
-            out[role + '年龄'] = str(age)
+            out[role + '年龄'] = age(birthday, day)
         for key, value in row['contact'].items():
             if value:
                 out[role + key] = value

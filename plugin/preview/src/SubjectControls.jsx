@@ -67,17 +67,17 @@ export function SubjectBar({ data, profile, missing, assignment, go, route, choo
 }
 
 // ③④ 共用。只在用户选定另一家主体后才请求其资料，切换时丢弃旧请求。
-export function useOtherChoices(kind, request) {
+export function useOtherChoices(kind, request, project) {
   const [owner, set] = useState(null);
   const [result, show] = useState({});
   useEffect(() => {
     if (!owner) return;
     const controller = new AbortController();
-    request('subjectChoices', { kind, owner }, controller.signal)
+    request('subjectChoices', { kind, owner, project }, controller.signal)
       .then(rows => { if (!controller.signal.aborted) show({ rows }); })
       .catch(error => { if (!controller.signal.aborted) show({ error:error.message }); });
     return () => controller.abort();
-  }, [kind, owner, request]);
+  }, [kind, owner, request, project]);
   return { owner, ...result, change: id => { show({}); set(id); } };
 }
 
